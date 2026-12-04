@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two-Layer Shallow Water</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a lab instrument, calm and exact (sister page of the 1.5-layer tank).
+   IDEA: a two-layer rotating tank: light water over dense water.
+   PICTURE: the live GPU simulation, large, filling the left of the screen.
+   COLOUR and TYPE: deep sea teal ground, white ink, one coral accent; IBM Plex Sans + Mono for readouts.
+   LAYOUT: tank left, lesson card and controls right; stacked tank-then-controls under 900px. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f7f7,#071c22);--panel:light-dark(#ffffff,#0c2830);--ink:light-dark(#0d2229,#e8f1f2);--mute:light-dark(#5a6f75,#93aab0);--line:light-dark(#d9e3e5,#1d3d46);--card:light-dark(#fff4f1,#2a1a18);--acc:#ff6f59;--tank:#04141a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-columns:minmax(0,1fr) 360px;height:100vh}
+.view{position:relative;background:var(--tank);display:flex;align-items:center;justify-content:center;overflow:hidden}
+#c{display:block;touch-action:none;cursor:crosshair;border-radius:6px;box-shadow:0 0 0 1px #1d3d46,0 20px 60px rgba(0,0,0,.5)}
+.hud{position:absolute;left:14px;top:12px;color:#cfe3e6;font:13px/1.4 "IBM Plex Mono",monospace;pointer-events:none;text-shadow:0 1px 2px #000}
+.hud b{color:#fff;font-weight:400}
+.tip{position:absolute;left:14px;bottom:12px;right:14px;color:#93aab0;font-size:13px;pointer-events:none}
+#err{display:none;position:absolute;inset:auto 20px 50% 20px;background:#3a0d08;color:#ffd9d2;padding:16px;border-radius:8px}
+#msg{position:absolute;right:14px;top:12px;background:var(--acc);color:#1a0703;padding:6px 10px;border-radius:6px;font-size:13px;display:none;max-width:60%}
+.rack{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:18px 18px 40px}
+h1{font-size:20px;line-height:1.15;margin:0 0 2px;font-weight:600}
+.sub{color:var(--mute);font-size:13px;margin:0 0 14px}
+.sub a{color:var(--acc)}
+h2{font-size:13px;font-weight:600;margin:18px 0 6px;color:var(--mute)}
+.lnav{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px}
+.lnav button{padding:0;font-size:18px}
+.card{background:var(--card);border:1px solid color-mix(in srgb,var(--acc) 35%,transparent);border-radius:8px;padding:10px 12px;margin-top:10px}
+.card .n{font-size:12px;color:var(--mute);margin:0}
+.card h3{font-size:17px;margin:0 0 6px;line-height:1.2}
+.card .k{font-size:12px;font-weight:600;color:var(--acc);margin:8px 0 0}
+.card p{margin:0;font-size:14px}
+.card .ref{font-size:12px;color:var(--mute);margin-top:8px}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;margin:8px 0}
+.row label{font-size:14px}
+.row output{font:12px "IBM Plex Mono",monospace;color:var(--mute);text-align:right}
+.row input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--acc);height:24px}
+select,button,input[type=number]{font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;min-height:40px}
+select{width:100%}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+button{cursor:pointer;flex:1 1 auto}
+button.pri{background:var(--acc);border-color:var(--acc);color:#1a0703;font-weight:600}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.chk{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:14px}
+.chk input{accent-color:var(--acc);width:18px;height:18px}
+.stack{display:grid;gap:4px;margin:8px 0;font-size:14px}
+.dim{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.dim.two{grid-template-columns:1fr 1fr}
+.dim label{font-size:13px;color:var(--mute);display:grid;gap:2px}
+.dim input{width:100%}
+[hidden]{display:none!important}
+table.ro{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+.ro td{padding:3px 0;border-bottom:1px solid var(--line)}
+.ro td:last-child{text-align:right;font-family:"IBM Plex Mono",monospace;font-size:12px;white-space:nowrap;padding-left:8px}
+.eq{font:12px/1.6 "IBM Plex Mono",monospace;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-x:auto}
+p.note{font-size:13px;color:var(--mute)}
+@media(max-width:900px){.app{grid-template-columns:1fr;height:auto}.view{height:min(100vw,78vh)}.rack{border-left:0;border-top:1px solid var(--line)}}
+</style>
+<div class="app">
+  <div class="view" id="view">
+    <canvas id="c"></canvas>
+    <div class="hud" id="hud"></div>
+    <div id="msg"></div>
+    <div class="tip">Drag to push water · click to drop a mound · shift-click or right-click for a depression · hold Alt for the lower layer</div>
+    <div id="err"></div>
+  </div>
+  <aside class="rack">
+    <h1>Two-layer shallow water</h1>
+    <p class="sub">Light water over dense water, with WENO advection · <a href="index.html">1.5-layer page</a></p>
+
+    <div class="lnav">
+      <button id="prev" aria-label="Previous experiment">◀</button>
+      <select id="preset" aria-label="Experiment"></select>
+      <button id="next" aria-label="Next experiment">▶</button>
+    </div>
+    <div class="card">
+      <p class="n" id="lnum"></p>
+      <h3 id="ltitle"></h3>
+      <p class="k">What to look for</p><p id="look"></p>
+      <p class="k">Try this</p><p id="tryit"></p>
+      <p class="ref" id="lref"></p>
+    </div>
+    <div class="btns">
+      <button id="b_pause" class="pri">Pause</button>
+      <button id="b_reset">Reset</button>
+      <button id="b_flat">Flatten</button>
+      <button id="b_dye">New dye</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="all"> Show all controls</label>
+
+    <h2 data-g="f0 beta">Rotation</h2>
+    <div class="row" data-k="f0"><label for="s_f0">Coriolis f₀ (domain center)</label><output id="v_f0"></output><input type="range" id="s_f0" min="-0.2" max="0.2" step="0.001"></div>
+    <div class="row" data-k="beta"><label for="s_beta">β = df/dy</label><output id="v_beta"></output><input type="range" id="s_beta" min="0" max="1000" step="1"></div>
+
+    <h2 data-g="h1 ratio">Layers</h2>
+    <div class="row" data-k="h1"><label for="s_h1">Upper layer share H₁/H (applies on reset)</label><output id="v_h1"></output><input type="range" id="s_h1" min="0.15" max="0.85" step="0.05"></div>
+    <div class="row" data-k="ratio"><label for="s_ratio">Surface wave speed ÷ internal wave speed</label><output id="v_ratio"></output><input type="range" id="s_ratio" min="2" max="8" step="0.5"></div>
+
+    <h2 data-g="wind tau relax drag nu">Forcing and dissipation</h2>
+    <label class="stack" data-k="wind"><span>Wind stress on the upper layer</span>
+      <select id="wind"><option value="0">Off</option><option value="1">Single gyre: −τ₀ cos(πy/L)</option><option value="2">Double gyre: −τ₀ cos(2πy/L)</option></select></label>
+    <div class="row" data-k="tau"><label for="s_tau">Wind stress τ₀</label><output id="v_tau"></output><input type="range" id="s_tau" min="0" max="10" step="0.1"></div>
+    <div class="row" data-k="relax"><label for="s_relax">Restore interface slope (heating/cooling)</label><output id="v_relax"></output><input type="range" id="s_relax" min="0" max="1000" step="1"></div>
+    <div class="row" data-k="drag"><label for="s_drag">Bottom drag on the lower layer</label><output id="v_drag"></output><input type="range" id="s_drag" min="0" max="1000" step="1"></div>
+    <div class="row" data-k="nu"><label for="s_nu">Extra viscosity ν (Laplacian)</label><output id="v_nu"></output><input type="range" id="s_nu" min="0" max="0.3" step="0.005"></div>
+
+    <h2 data-g="domain">Domain</h2>
+    <div class="dim two" data-k="domain">
+      <label>Boundaries<select id="bound"><option value="0">Closed basin</option><option value="1">Channel (periodic x)</option><option value="2">Doubly periodic (no β)</option><option value="3">Open on all sides (sponge)</option><option value="4">Periodic x, open north/south</option></select></label>
+      <label>Grid<select id="grid"><option>256x256</option><option>512x512</option><option>1024x1024</option><option>1024x256</option><option>1024x512</option></select></label>
+    </div>
+
+    <h2>Display</h2>
+    <select id="disp" aria-label="Display field">
+      <option value="0">Dye (moves with the upper layer)</option>
+      <option value="1">Interface height</option>
+      <option value="2">Sea surface height</option>
+      <option value="3">Upper-layer vorticity</option>
+      <option value="4">Lower-layer vorticity</option>
+      <option value="5">Upper-layer speed</option>
+      <option value="6">Lower-layer speed</option>
+    </select>
+    <div class="row"><label for="s_range">Color range</label><output id="v_range"></output><input type="range" id="s_range" min="0.1" max="4" step="0.05"></div>
+    <label class="chk"><input type="checkbox" id="contours"> Interface contours</label>
+    <div class="row"><label for="s_steps">Speed of time</label><output id="v_steps"></output><input type="range" id="s_steps" min="1" max="80" step="1"></div>
+
+    <h2 data-g="cur amp brush stir">Cursor</h2>
+    <label class="stack" data-k="cur"><span>Cursor acts on</span>
+      <select id="cur"><option value="0">Upper layer only</option><option value="1">Whole column (barotropic)</option><option value="2">Layers in opposite directions (baroclinic)</option><option value="3">Lower layer only</option></select></label>
+    <p class="note" data-k="cur">Hold Alt (Option on a Mac) while dragging or clicking to act on the lower layer whatever this is set to.</p>
+    <div class="row" data-k="amp"><label for="s_amp">Mound height</label><output id="v_amp"></output><input type="range" id="s_amp" min="0.02" max="0.3" step="0.01"></div>
+    <div class="row" data-k="brush"><label for="s_brush">Brush radius</label><output id="v_brush"></output><input type="range" id="s_brush" min="3" max="80" step="1"></div>
+    <div class="row" data-k="stir"><label for="s_stir">Push strength</label><output id="v_stir"></output><input type="range" id="s_stir" min="0.1" max="3" step="0.05"></div>
+
+    <h2>Scales</h2>
+    <div class="dim">
+      <label>Internal c, m/s<input type="number" id="cdim" min="0.01" step="0.1"></label>
+      <label>Δx, km<input type="number" id="dxkm" min="0.01" step="0.25"></label>
+      <label>Total H, m<input type="number" id="hdim" min="10" step="100"></label>
+    </div>
+    <p class="note">The internal (baroclinic) wave speed c sets the units. Real surface waves are about 100 times faster than internal waves; here they are slowed to the ratio set under Layers, so the model can run in real time while keeping the two kinds of motion well apart.</p>
+    <table class="ro" id="ro"></table>
+
+    <h2>Model</h2>
+    <div class="eq">∂hₖ/∂t + ∇·(hₖ<b>u</b>ₖ) = 0<br>∂<b>u</b>ₖ/∂t + qₖhₖ <b>k</b>×<b>u</b>ₖ = −∇(Mₖ + ½|<b>u</b>ₖ|²) + forcing<br>M₁ = g η_s,&nbsp; M₂ = g η_s + g′ η_i<br>qₖ = (f + ζₖ)/hₖ,&nbsp; f = f₀ + β(y − L/2)<br>η_s: sea surface, η_i: interface, k = 1 upper, 2 lower</div>
+    <p class="note">Arakawa C-grid, vector-invariant form, SSP-RK3 time stepping. The potential vorticity flux and the layer-thickness fluxes use fifth-order WENO-Z upwind reconstruction, in the spirit of Oceananigans.jl, so the scheme dissipates only where the flow is under-resolved and needs no tuned viscosity. Flat bottom, free-slip walls. Speeds are capped at 0.8c and layers cannot thin below 5% of their rest thickness.</p>
+  </aside>
+</div>
+
+<script>
+{
+'use strict';
+const $ = id => document.getElementById(id);
+const canvas = $('c'), view = $('view');
+function fatal(m){ const e=$('err'); e.textContent=m; e.style.display='block'; throw new Error(m); }
+const gl = canvas.getContext('webgl2',{antialias:false,alpha:false,depth:false,stencil:false});
+if(!gl) fatal('This simulator needs WebGL2, which this browser does not provide.');
+if(!gl.getExtension('EXT_color_buffer_float')) fatal('This GPU/browser cannot render to float textures (EXT_color_buffer_float).');
+const linF = !!gl.getExtension('OES_texture_float_linear');
+
+/* ---------- parameters and lessons ---------- */
+const prm = {f0:0.05,beta:0,h1:0.5,ratio:4,tau:0,wind:0,relax:0,drag:0,nu:0,bc:0,steps:20,disp:1,range:1,contours:false,cur:0,amp:0.1,brush:20,stir:1,cdim:1.5,dxkm:1.5,hdim:2000};
+const base = {beta:0,h1:0.5,ratio:4,tau:0,wind:0,relax:0,drag:0,nu:0,range:1,contours:false,cur:0};
+const LESSONS = [
+ {t:'Two kinds of waves: barotropic and baroclinic', knobs:['f0','ratio','cur','amp','brush'], sc:[1.5,1.5,2000], grid:[512,512],
+  look:'Two mounds. The left one lifts the whole water column (barotropic); the right one only bulges the interface (baroclinic). The barotropic signal races away at the fast surface wave speed and leaves almost nothing behind, because the mound is small compared with the external deformation radius; the baroclinic one spreads slowly and leaves a tight, spinning dome about one internal deformation radius across.',
+  tryit:'Switch the display between interface and sea surface height: the baroclinic mound is almost invisible at the surface. Change the cursor to whole column or baroclinic and drop your own mounds.',
+  ref:'Gill, Atmosphere-Ocean Dynamics, ch. 6; Cushman-Roisin and Beckers, ch. 12.',
+  p:{...base,f0:0.05,bc:0,steps:12,disp:1,range:1,contours:true}, ed:[[0.3,0.5,0.06,0.12,0],[0.7,0.5,0.06,0.12,1]], bal:false},
+ {t:'Baroclinic instability of a front', knobs:['f0','beta','h1'], sc:[1.5,1.5,2000], grid:[1024,256],
+  look:'A sloping interface in thermal wind balance: the upper layer flows east and the lower layer west. Small wiggles grow into meanders about one internal deformation radius across and pinch off warm and cold eddies, releasing the potential energy stored in the tilted interface.',
+  tryit:'Switch the display to upper or lower vorticity to see the eddies tilt with height. Turn on β and reset: the instability weakens. Make the upper layer thinner (H₁/H) and reset, closer to the real ocean.',
+  ref:'Phillips (1954); Eady (1949); compare the Oceananigans.jl baroclinic adjustment example.',
+  p:{...base,f0:0.1,bc:1,steps:30,disp:1,range:1.2,contours:true}, front:[0.1,30,0.5,3.0], bal:true},
+ {t:'Forced baroclinic turbulence: zonal jets', knobs:['beta','relax','drag'], sc:[1.5,1.5,2000], grid:[512,512],
+  look:'Heating and cooling keep restoring a north-south interface slope, and bottom drag slows the lower layer. Baroclinic eddies keep forming and release energy into the depth-averaged (barotropic) flow, which on a β-plane organizes into east-west jets.',
+  tryit:'Set β to 0 and reset: the eddies grow without organizing into jets. Raise the bottom drag: the jets weaken and the eddies get smaller.',
+  ref:'Rhines (1975); Panetta (1993); Vallis, Atmospheric and Oceanic Fluid Dynamics, ch. 12.',
+  p:{...base,f0:0.06,beta:6e-5,relax:2e-3,drag:2e-3,bc:1,steps:40,disp:5,range:0.6}, slope:0.2, rnd:{lo:8,hi:20,rms:0.01}, bal:true},
+ {t:'Two-layer wind-driven gyres', knobs:['tau','drag','beta','wind'], sc:[1.5,4,2000], grid:[512,512],
+  look:'Wind drives only the upper layer. Westerlies and easterlies spin up a double gyre with a separating western boundary current, and baroclinic instability lets eddies carry momentum down into the lower layer.',
+  tryit:'Compare the upper and lower layer vorticity: the deep flow is driven entirely by eddies. Lower the bottom drag for stronger deep flow.',
+  ref:'Holland (1978); Berloff and McWilliams (1999).',
+  p:{...base,f0:0.05,beta:5e-5,tau:2e-4,wind:2,drag:2e-3,bc:0,steps:40,disp:3,range:1.5}},
+ {t:'Sandbox', knobs:['f0','beta','h1','ratio','drag','nu','domain','cur','amp','brush','stir'], sc:[1.5,1.5,2000], grid:[512,512],
+  look:'A resting two-layer ocean on an f-plane. Everything is yours.',
+  tryit:'Push with the cursor set to baroclinic and watch the two layers adjust in opposite directions.',
+  p:{...base,f0:0.05,bc:0,steps:20,disp:0}},
+];
+let lesson = 0, NX = 512, NY = 512;
+
+/* ---------- derived physics (internal c = 1, H = 1, Δx = 1) ---------- */
+function phys(){
+  const H1=prm.h1, H2=1-prm.h1, gp=1/(H1*H2), g=prm.ratio*prm.ratio;
+  const disc=Math.sqrt(Math.max(0,1-4*gp*H1*H2/g));
+  const ce=Math.sqrt(0.5*g*(1+disc)), ci=Math.sqrt(0.5*g*(1-disc));
+  return {H1,H2,gp,g,ce,ci,dt:0.35/ce};
+}
+
+/* ---------- GL plumbing ---------- */
+const VS = `#version 300 es
+layout(location=0) in vec2 aPos; out vec2 vUv;
+void main(){ vUv=aPos*0.5+0.5; gl_Position=vec4(aPos,0.0,1.0); }`;
+const COMMON = `
+precision highp float; precision highp int; precision highp sampler2D;
+in vec2 vUv;
+uniform ivec2 uN; uniform int uPeriodic; uniform int uPeriodicY; uniform ivec4 uOpen; uniform float uSpW;
+uniform float uF0, uBeta, uG, uGp, uH1, uH2;
+ivec2 wrapP(ivec2 p, out bool gx, out bool gy){
+  gx=false; gy=false;
+  if(uPeriodic==1){ p.x=(p.x+uN.x)%uN.x; } else { if(p.x<0){p.x=0;gx=true;} else if(p.x>=uN.x){p.x=uN.x-1;gx=true;} }
+  if(uPeriodicY==1){ p.y=(p.y+uN.y)%uN.y; } else { if(p.y<0){p.y=0;gy=true;} else if(p.y>=uN.y){p.y=uN.y-1;gy=true;} }
+  return p;
+}
+vec4 ST(sampler2D s, ivec2 p){ bool gx,gy; p=wrapP(p,gx,gy); vec4 v=texelFetch(s,p,0); if(gx) v.g=0.0; if(gy) v.b=0.0; return v; }
+vec4 DQ(sampler2D s, ivec2 p){ bool gx,gy; p=wrapP(p,gx,gy); vec4 v=texelFetch(s,p,0); if(gx) v.z=0.0; if(gy) v.w=0.0; return v; }
+float fy(float y){ return uF0 + uBeta*(y-0.5*float(uN.y)); }
+vec2 wrapd(vec2 r){
+  if(uPeriodic==1){ float L=float(uN.x); r.x -= L*floor(r.x/L+0.5); }
+  if(uPeriodicY==1){ float L=float(uN.y); r.y -= L*floor(r.y/L+0.5); }
+  return r;
+}
+float sponge(vec2 x){
+  float s=0.0;
+  if(uOpen.x==1) s=max(s,1.0-x.x/uSpW);
+  if(uOpen.y==1) s=max(s,1.0-(float(uN.x)-x.x)/uSpW);
+  if(uOpen.z==1) s=max(s,1.0-x.y/uSpW);
+  if(uOpen.w==1) s=max(s,1.0-(float(uN.y)-x.y)/uSpW);
+  s=clamp(s,0.0,1.0); return s*s;
+}
+void walls(ivec2 p, inout vec3 s){ if(uPeriodic==0 && p.x==uN.x-1) s.g=0.0; if(uPeriodicY==0 && p.y==uN.y-1) s.b=0.0; }
+float sq(float x){ return x*x; }
+float weno(float v1,float v2,float v3,float v4,float v5){
+  float q0=(2.0*v1-7.0*v2+11.0*v3)/6.0, q1=(-v2+5.0*v3+2.0*v4)/6.0, q2=(2.0*v3+5.0*v4-v5)/6.0;
+  float b0=13.0/12.0*sq(v1-2.0*v2+v3)+0.25*sq(v1-4.0*v2+3.0*v3);
+  float b1=13.0/12.0*sq(v2-2.0*v3+v4)+0.25*sq(v2-v4);
+  float b2=13.0/12.0*sq(v3-2.0*v4+v5)+0.25*sq(3.0*v3-4.0*v4+v5);
+  float t5=abs(b0-b2), e=1e-14;
+  float a0=0.1*(1.0+t5/(b0+e)), a1=0.6*(1.0+t5/(b1+e)), a2=0.3*(1.0+t5/(b2+e));
+  return (a0*q0+a1*q1+a2*q2)/(a0+a1+a2);
+}
+`;
+const MRT = `#version 300 es
+${COMMON}
+layout(location=0) out vec4 o1; layout(location=1) out vec4 o2;
+`;
+const ONE = `#version 300 es
+${COMMON}
+out vec4 o;
+`;
+
+const DIAG = MRT + `
+uniform sampler2D uA, uB;
+float hk(vec4 v, float Hk){ return max(Hk+v.r, 0.05*Hk); }
+vec4 diagLayer(sampler2D s, float Hk, float M, ivec2 p){
+  vec4 C=ST(s,p), E=ST(s,p+ivec2(1,0)), Nn=ST(s,p+ivec2(0,1)), NE=ST(s,p+ivec2(1,1)), W=ST(s,p+ivec2(-1,0)), Ss=ST(s,p+ivec2(0,-1));
+  float hC=hk(C,Hk), hE=hk(E,Hk), hN=hk(Nn,Hk), hW=hk(W,Hk), hS=hk(Ss,Hk);
+  float q=(fy(float(p.y)+1.0) + (E.b-C.b) - (Nn.g-C.g)) / (0.25*(hC+hE+hN+hk(NE,Hk)));
+  float B=M + 0.25*(W.g*W.g + C.g*C.g + Ss.b*Ss.b + C.b*C.b);
+  float hW2=hk(ST(s,p+ivec2(-2,0)),Hk), hE2=hk(ST(s,p+ivec2(2,0)),Hk), hE3=hk(ST(s,p+ivec2(3,0)),Hk);
+  float hfx = C.g>=0.0 ? weno(hW2,hW,hC,hE,hE2) : weno(hE3,hE2,hE,hC,hW);
+  float hS2=hk(ST(s,p+ivec2(0,-2)),Hk), hN2=hk(ST(s,p+ivec2(0,2)),Hk), hN3=hk(ST(s,p+ivec2(0,3)),Hk);
+  float hfy = C.b>=0.0 ? weno(hS2,hS,hC,hN,hN2) : weno(hN3,hN2,hN,hC,hS);
+  return vec4(q, B, C.g*max(hfx,0.0), C.b*max(hfy,0.0));
+}
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy);
+  vec4 a=ST(uA,p), b=ST(uB,p);
+  float zs=a.r+b.r, zi=b.r;
+  o1=diagLayer(uA,uH1,uG*zs,p);
+  o2=diagLayer(uB,uH2,uG*zs+uGp*zi,p);
+}`;
+
+const TEND = MRT + `
+uniform sampler2D uA, uB, uA0, uB0, uQA, uQB;
+uniform float uDt, uAl, uUmax, uNu, uDrag, uTau, uGam, uSlope; uniform int uWind;
+vec3 tendLayer(sampler2D s, sampler2D q, ivec2 p){
+  vec4 C=ST(s,p);
+  vec4 D=DQ(q,p), Dw=DQ(q,p+ivec2(-1,0)), Ds=DQ(q,p+ivec2(0,-1)), De=DQ(q,p+ivec2(1,0)), Dn=DQ(q,p+ivec2(0,1));
+  vec4 Dse=DQ(q,p+ivec2(1,-1)), Dnw=DQ(q,p+ivec2(-1,1));
+  float de=-(D.z-Dw.z)-(D.w-Ds.w);
+  float Vb=0.25*(D.w+De.w+Ds.w+Dse.w);
+  float Ub=0.25*(D.z+Dn.z+Dw.z+Dnw.z);
+  float c0=D.x;
+  float ym3=DQ(q,p+ivec2(0,-3)).x, ym2=DQ(q,p+ivec2(0,-2)).x, ym1=Ds.x, yp1=Dn.x, yp2=DQ(q,p+ivec2(0,2)).x;
+  float qu = Vb>=0.0 ? weno(ym3,ym2,ym1,c0,yp1) : weno(yp2,yp1,c0,ym1,ym2);
+  float xm3=DQ(q,p+ivec2(-3,0)).x, xm2=DQ(q,p+ivec2(-2,0)).x, xm1=Dw.x, xp1=De.x, xp2=DQ(q,p+ivec2(2,0)).x;
+  float qv = Ub>=0.0 ? weno(xm3,xm2,xm1,c0,xp1) : weno(xp2,xp1,c0,xm1,xm2);
+  float du =  qu*Vb - (De.y-D.y);
+  float dv = -qv*Ub - (Dn.y-D.y);
+  if(uNu>0.0){
+    vec4 E=ST(s,p+ivec2(1,0)), W=ST(s,p+ivec2(-1,0)), Nn=ST(s,p+ivec2(0,1)), Ss=ST(s,p+ivec2(0,-1));
+    du+=uNu*(E.g+W.g+Nn.g+Ss.g-4.0*C.g); dv+=uNu*(E.b+W.b+Nn.b+Ss.b-4.0*C.b);
+  }
+  float sg=0.2*sponge(vec2(p)+0.5); de-=sg*C.r; du-=sg*C.g; dv-=sg*C.b;
+  return vec3(de,du,dv);
+}
+vec3 finish(vec3 st, vec3 s0, vec3 t, ivec2 p, float Hk){
+  vec3 nw=uAl*s0 + (1.0-uAl)*(st + uDt*t);
+  nw.g=clamp(nw.g,-uUmax,uUmax); nw.b=clamp(nw.b,-uUmax,uUmax);
+  nw.r=max(nw.r,-0.95*Hk);
+  walls(p,nw); return nw;
+}
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy);
+  vec4 a=ST(uA,p), b=ST(uB,p);
+  vec3 t1=tendLayer(uA,uQA,p), t2=tendLayer(uB,uQB,p);
+  float y=float(p.y)+0.5;
+  if(uWind>0){
+    float yy=y/float(uN.y);
+    float tau = uWind==1 ? -uTau*cos(3.14159265*yy) : -uTau*cos(6.28318531*yy);
+    float h1u=0.5*(max(uH1+a.r,0.05*uH1)+max(uH1+ST(uA,p+ivec2(1,0)).r,0.05*uH1));
+    t1.y += tau/h1u;
+  }
+  t2.yz -= uDrag*b.gb;
+  if(uGam>0.0){
+    float tgt=-uSlope*(y-0.5*float(uN.y))/(0.5*float(uN.y));
+    float d=uGam*(b.r-tgt); t2.x-=d; t1.x+=d;
+  }
+  o1=vec4(finish(a.rgb,texelFetch(uA0,p,0).rgb,t1,p,uH1),0.0);
+  o2=vec4(finish(b.rgb,texelFetch(uB0,p,0).rgb,t2,p,uH2),0.0);
+}`;
+
+const INIT = MRT + `
+uniform vec4 uEd[8]; uniform float uEdT[8]; uniform int uNE; uniform int uBal;
+uniform vec3 uFront; uniform float uWig; uniform float uPh[16]; uniform int uHasFront; uniform float uCs;
+uniform vec4 uMd[64]; uniform int uNM; uniform float uSlope;
+vec2 fields(vec2 x){
+  float zs=0.0, zi=0.0;
+  for(int k=0;k<8;k++){ if(k>=uNE) break; vec4 d=uEd[k]; vec2 r=wrapd(x-d.xy); float g=d.w*exp(-dot(r,r)/(d.z*d.z));
+    if(uEdT[k]<0.5){ zs+=g; zi+=g*uH2; } else if(uEdT[k]<1.5){ zi+=g; zs+=uCs*g; } else { zs+=g; } }
+  if(uHasFront==1){
+    float wig=0.0;
+    for(int k=0;k<16;k++) wig+=sin(6.28318531*float(k+2)*x.x/float(uN.x)+uPh[k]);
+    float fz=-uFront.x*tanh((x.y-uFront.z-0.25*uWig*wig)/uFront.y);
+    zi+=fz; zs+=uCs*fz;
+  }
+  if(uSlope!=0.0){ float fz=-uSlope*(x.y-0.5*float(uN.y))/(0.5*float(uN.y)); zi+=fz; zs+=uCs*fz; }
+  for(int k=0;k<64;k++){ if(k>=uNM) break; vec4 m=uMd[k]; float fz=m.w*cos(m.x*x.x+m.y*x.y+m.z); zi+=fz; zs+=uCs*fz; }
+  return vec2(zs,zi);
+}
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy);
+  vec2 F=fields(vec2(p)+0.5);
+  vec3 s1=vec3(F.x-F.y,0.0,0.0), s2=vec3(F.y,0.0,0.0);
+  if(uBal==1){
+    vec2 pu=vec2(float(p.x)+1.0,float(p.y)+0.5), pv=vec2(float(p.x)+0.5,float(p.y)+1.0);
+    float fu=fy(pu.y), fv=fy(pv.y);
+    vec2 dy=fields(pu+vec2(0.0,0.5))-fields(pu-vec2(0.0,0.5));
+    vec2 dx=fields(pv+vec2(0.5,0.0))-fields(pv-vec2(0.5,0.0));
+    if(abs(fu)>0.005){ s1.g=-uG*dy.x/fu; s2.g=-(uG*dy.x+uGp*dy.y)/fu; }
+    if(abs(fv)>0.005){ s1.b= uG*dx.x/fv; s2.b= (uG*dx.x+uGp*dx.y)/fv; }
+  }
+  s1.gb=clamp(s1.gb,-0.6,0.6); s2.gb=clamp(s2.gb,-0.6,0.6);
+  walls(p,s1); walls(p,s2);
+  o1=vec4(s1,0.0); o2=vec4(s2,0.0);
+}`;
+
+const SPLAT = MRT + `
+uniform sampler2D uA, uB; uniform vec2 uP; uniform float uR; uniform vec3 uAmt; uniform float uW; uniform int uMode;
+float g(vec2 x){ vec2 r=wrapd(x-uP); return exp(-dot(r,r)/(uR*uR)); }
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy);
+  vec4 a=texelFetch(uA,p,0), b=texelFetch(uB,p,0);
+  float gc=g(vec2(p)+0.5), gu=uW*g(vec2(float(p.x)+1.0,float(p.y)+0.5)), gv=uW*g(vec2(float(p.x)+0.5,float(p.y)+1.0));
+  float m=uAmt.x;
+  if(uMode==0){ a.r=mix(a.r,clamp(a.r+m,-0.6*uH1,uH1),gc); }
+  else if(uMode==1){ a.r=mix(a.r,clamp(a.r+m*uH1,-0.6*uH1,uH1),gc); b.r=mix(b.r,clamp(b.r+m*uH2,-0.6*uH2,uH2),gc); }
+  else if(uMode==2){ b.r=mix(b.r,clamp(b.r+m,-0.6*uH2,0.6*uH1),gc); a.r=mix(a.r,clamp(a.r-m,-0.6*uH1,uH1),gc); }
+  else { b.r=mix(b.r,clamp(b.r+m,-0.6*uH2,uH2),gc); }
+  if(uMode!=3){ a.g=mix(a.g,uAmt.y,gu); a.b=mix(a.b,uAmt.z,gv); }
+  if(uMode==3){ b.g=mix(b.g,uAmt.y,gu); b.b=mix(b.b,uAmt.z,gv); }
+  if(uMode==1){ b.g=mix(b.g,uAmt.y,gu); b.b=mix(b.b,uAmt.z,gv); }
+  if(uMode==2){ float k=-uH1/uH2; b.g=mix(b.g,k*uAmt.y,gu); b.b=mix(b.b,k*uAmt.z,gv); }
+  vec3 s1=a.rgb, s2=b.rgb; walls(p,s1); walls(p,s2);
+  o1=vec4(s1,0.0); o2=vec4(s2,0.0);
+}`;
+
+const COPY = MRT + `
+uniform sampler2D uA, uB;
+void main(){ ivec2 p=ivec2(gl_FragCoord.xy); o1=texelFetch(uA,p,0); o2=texelFetch(uB,p,0); }`;
+
+const DYE_HEAD = ONE + `
+uniform sampler2D uS;
+vec2 velC(ivec2 p){ vec4 c=ST(uS,p), w=ST(uS,p-ivec2(1,0)), s=ST(uS,p-ivec2(0,1)); return vec2(0.5*(c.g+w.g),0.5*(c.b+s.b)); }
+vec2 velB(vec2 uv){
+  vec2 x=uv*vec2(uN)-0.5; vec2 i0=floor(x); vec2 f=x-i0; ivec2 q=ivec2(i0);
+  return mix(mix(velC(q),velC(q+ivec2(1,0)),f.x), mix(velC(q+ivec2(0,1)),velC(q+ivec2(1,1)),f.x), f.y);
+}
+vec2 backtrace(vec2 uv, float dt){ vec2 v1=velB(uv); vec2 mid=uv-0.5*dt*v1/vec2(uN); return uv - dt*velB(mid)/vec2(uN); }
+`;
+const ADVECT = DYE_HEAD + `
+uniform sampler2D uD; uniform float uDt;
+void main(){ o=texture(uD,backtrace(vUv,uDt)); }`;
+const MACC = DYE_HEAD + `
+uniform sampler2D uD, uF, uBk; uniform float uDt;
+void main(){
+  vec4 phi=texture(uD,vUv), fw=texture(uF,vUv), bw=texture(uBk,vUv);
+  vec4 r=fw+0.5*(phi-bw);
+  vec2 dsz=vec2(textureSize(uD,0));
+  vec2 b0=floor(backtrace(vUv,uDt)*dsz-0.5);
+  vec4 a=texture(uD,(b0+vec2(0.5,0.5))/dsz), b=texture(uD,(b0+vec2(1.5,0.5))/dsz),
+       c=texture(uD,(b0+vec2(0.5,1.5))/dsz), d=texture(uD,(b0+vec2(1.5,1.5))/dsz);
+  o=clamp(r,min(min(a,b),min(c,d)),max(max(a,b),max(c,d)));
+}`;
+const DYEINIT = ONE + `
+uniform float uSeed;
+vec3 pal(float t){ return 0.5+0.5*cos(6.28318*(t+vec3(0.0,0.33,0.67))); }
+void main(){
+  float band=floor(vUv.y*8.0)/8.0;
+  vec3 col=pal(band*0.85+uSeed);
+  float ax=float(uN.x)/float(uN.y);
+  float ck=mod(floor(vUv.x*16.0*ax)+floor(vUv.y*16.0),2.0);
+  o=vec4(col*(0.55+0.35*ck),1.0);
+}`;
+const DYESPLAT = ONE + `
+uniform sampler2D uD; uniform vec2 uP; uniform float uR; uniform vec3 uCol; uniform vec2 uAsp;
+void main(){
+  vec2 r=vUv-uP; if(uPeriodic==1) r.x-=floor(r.x+0.5); if(uPeriodicY==1) r.y-=floor(r.y+0.5);
+  r*=uAsp;
+  float g=exp(-dot(r,r)/(uR*uR));
+  o=vec4(mix(texture(uD,vUv).rgb,uCol,0.85*g),1.0);
+}`;
+const DISPLAY = ONE + `
+uniform sampler2D uA, uB, uD; uniform int uMode; uniform float uScale; uniform int uCont; uniform float uCI;
+vec3 div(float t){
+  t=clamp(t,-1.0,1.0);
+  vec3 mid=vec3(0.96,0.96,0.95), nm=vec3(0.36,0.62,0.80), n=vec3(0.05,0.20,0.42), pm=vec3(0.93,0.50,0.40), p=vec3(0.45,0.03,0.12);
+  float a=abs(t); vec3 lo= t<0.0 ? nm : pm, hi= t<0.0 ? n : p;
+  return a<0.5 ? mix(mid,lo,a*2.0) : mix(lo,hi,(a-0.5)*2.0);
+}
+vec3 viridis(float t){
+  const vec3 c0=vec3(0.2777,0.0054,0.3341), c1=vec3(0.1051,1.4046,1.3846), c2=vec3(-0.3309,0.2148,0.0951),
+  c3=vec3(-4.6342,-5.7991,-19.3324), c4=vec3(6.2283,14.1799,56.6906), c5=vec3(4.7764,-13.7451,-65.3530), c6=vec3(-5.4355,4.6459,26.3124);
+  return c0+t*(c1+t*(c2+t*(c3+t*(c4+t*(c5+t*c6)))));
+}
+vec4 F(sampler2D s, ivec2 p){ return texelFetch(s,clamp(p,ivec2(0),uN-1),0); }
+float zeta(sampler2D s, ivec2 p){ vec4 C=F(s,p), E=F(s,p+ivec2(1,0)), Nn=F(s,p+ivec2(0,1)); return (E.b-C.b)-(Nn.g-C.g); }
+float speed(sampler2D s, ivec2 p){ vec4 C=F(s,p), W=F(s,p-ivec2(1,0)), Ss=F(s,p-ivec2(0,1)); return length(vec2(0.5*(C.g+W.g),0.5*(C.b+Ss.b))); }
+void main(){
+  vec4 a=texture(uA,vUv), b=texture(uB,vUv);
+  ivec2 p=ivec2(vUv*vec2(uN));
+  vec3 col;
+  if(uMode==0){
+    col=texture(uD,vUv).rgb;
+    vec2 px=1.0/vec2(uN);
+    float ex=texture(uB,vUv+vec2(px.x,0.0)).r-texture(uB,vUv-vec2(px.x,0.0)).r;
+    float ey=texture(uB,vUv+vec2(0.0,px.y)).r-texture(uB,vUv-vec2(0.0,px.y)).r;
+    col*=clamp(1.0+12.0*(ey-ex),0.55,1.45);
+  }
+  else if(uMode==1) col=div(b.r/(0.1*uScale));
+  else if(uMode==2) col=div((a.r+b.r)/(0.1*uScale));
+  else if(uMode==3) col=div(zeta(uA,p)/(0.01*uScale));
+  else if(uMode==4) col=div(zeta(uB,p)/(0.01*uScale));
+  else if(uMode==5) col=viridis(clamp(speed(uA,p)/(0.2*uScale),0.0,1.0));
+  else col=viridis(clamp(speed(uB,p)/(0.2*uScale),0.0,1.0));
+  if(uCont==1){
+    float e=b.r/uCI, fw=max(fwidth(e),1e-5);
+    float d=abs(fract(e)-0.5)/fw;
+    col=mix(col,vec3(0.06,0.08,0.1),0.55*(1.0-clamp(d,0.0,1.0)));
+  }
+  vec2 xc=vUv*vec2(uN); float sp=0.0;
+  if(uOpen.x==1) sp=max(sp,1.0-xc.x/uSpW);
+  if(uOpen.y==1) sp=max(sp,1.0-(float(uN.x)-xc.x)/uSpW);
+  if(uOpen.z==1) sp=max(sp,1.0-xc.y/uSpW);
+  if(uOpen.w==1) sp=max(sp,1.0-(float(uN.y)-xc.y)/uSpW);
+  float hatch=step(0.5,fract((gl_FragCoord.x+gl_FragCoord.y)/14.0));
+  col=mix(col,col*0.82,clamp(sp,0.0,1.0)*(0.5+0.5*hatch));
+  o=vec4(col,1.0);
+}`;
+
+gl.bindVertexArray(gl.createVertexArray());
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+function sh(type,src){ const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) fatal('Shader compile error: '+gl.getShaderInfoLog(s)); return s; }
+const vso=sh(gl.VERTEX_SHADER,VS);
+function prog(fs){ const p=gl.createProgram(); gl.attachShader(p,vso); gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs)); gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS)) fatal('Link error: '+gl.getProgramInfoLog(p));
+  const L={}; return {p,u:n=>(n in L)?L[n]:(L[n]=gl.getUniformLocation(p,n))}; }
+const P={diag:prog(DIAG),tend:prog(TEND),init:prog(INIT),splat:prog(SPLAT),copy:prog(COPY),adv:prog(ADVECT),macc:prog(MACC),dyeinit:prog(DYEINIT),dyesplat:prog(DYESPLAT),disp:prog(DISPLAY)};
+
+function mkTex(w,h,ifmt,type,filt,ws,wt){
+  const t=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,filt); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,filt);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,ws); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,wt);
+  gl.texImage2D(gl.TEXTURE_2D,0,ifmt,w,h,0,gl.RGBA,type,null); return t;
+}
+function pair(w,h,ws,wt,filt){
+  const A=mkTex(w,h,gl.RGBA32F,gl.FLOAT,filt,ws,wt), B=mkTex(w,h,gl.RGBA32F,gl.FLOAT,filt,ws,wt);
+  const fb=gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,A,0);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,B,0);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
+  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE) fatal('Float framebuffer not supported.');
+  return {A,B,fb,w,h,two:true};
+}
+function single(w,h,ws,wt){
+  const tex=mkTex(w,h,gl.RGBA16F,gl.HALF_FLOAT,gl.LINEAR,ws,wt);
+  const fb=gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+  return {tex,fb,w,h};
+}
+let ST=[], Q=null, SNAP=null, D=[], snapT=0;
+const perX=()=>prm.bc===1||prm.bc===2||prm.bc===4, perY=()=>prm.bc===2;
+const openF=()=>prm.bc===3?[1,1,1,1]:prm.bc===4?[0,0,1,1]:[0,0,0,0];
+const spW=()=>Math.max(24,Math.round(0.08*Math.min(NX,NY)));
+function freeAll(){
+  for(const p of [...ST,Q,SNAP].filter(Boolean)){ gl.deleteTexture(p.A); gl.deleteTexture(p.B); gl.deleteFramebuffer(p.fb); }
+  for(const d of D){ gl.deleteTexture(d.tex); gl.deleteFramebuffer(d.fb); }
+}
+function alloc(){
+  freeAll();
+  const ws=perX()?gl.REPEAT:gl.CLAMP_TO_EDGE, wt=perY()?gl.REPEAT:gl.CLAMP_TO_EDGE, lf=linF?gl.LINEAR:gl.NEAREST;
+  ST=[0,1,2].map(()=>pair(NX,NY,ws,wt,lf)); Q=pair(NX,NY,ws,wt,gl.NEAREST); SNAP=pair(NX,NY,ws,wt,gl.NEAREST);
+  const dx=Math.min(2*NX,2048), dy=Math.round(dx*NY/NX);
+  D=[0,1,2,3].map(()=>single(dx,dy,ws,wt));
+}
+function use(pr,t){ gl.useProgram(pr.p); if(t){gl.bindFramebuffer(gl.FRAMEBUFFER,t.fb); gl.viewport(0,0,t.w,t.h);} else {gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.viewport(0,0,canvas.width,canvas.height);} }
+function tx(pr,name,unit,t){ gl.activeTexture(gl.TEXTURE0+unit); gl.bindTexture(gl.TEXTURE_2D,t); gl.uniform1i(pr.u(name),unit); }
+const betaEff=()=>perY()?0:prm.beta;
+function common(pr){
+  const ph=phys();
+  gl.uniform2i(pr.u('uN'),NX,NY); gl.uniform1i(pr.u('uPeriodic'),perX()?1:0); gl.uniform1i(pr.u('uPeriodicY'),perY()?1:0);
+  gl.uniform4i(pr.u('uOpen'),...openF()); gl.uniform1f(pr.u('uSpW'),spW());
+  gl.uniform1f(pr.u('uF0'),prm.f0); gl.uniform1f(pr.u('uBeta'),betaEff());
+  gl.uniform1f(pr.u('uG'),ph.g); gl.uniform1f(pr.u('uGp'),ph.gp); gl.uniform1f(pr.u('uH1'),layerH[0]); gl.uniform1f(pr.u('uH2'),layerH[1]);
+}
+let layerH=[0.5,0.5];
+const tri=()=>gl.drawArrays(gl.TRIANGLES,0,3);
+
+/* ---------- simulation ---------- */
+let t=0, paused=false, frames=0;
+const queue=[];
+function copyPair(src,dst){ const pr=P.copy; use(pr,dst); common(pr); tx(pr,'uA',0,src.A); tx(pr,'uB',1,src.B); tri(); }
+function snapshot(){ copyPair(ST[0],SNAP); snapT=t; }
+function rewind(){ copyPair(SNAP,ST[0]); t=snapT; queue.length=0; }
+function randomModes(r){
+  const out=[]; const per=perY();
+  while(out.length<64){
+    const mx=Math.round((Math.random()*2-1)*r.hi), my=Math.round((Math.random()*2-1)*r.hi);
+    const m=Math.hypot(mx,my*NX/NY); if(m<r.lo||m>r.hi) continue;
+    out.push([2*Math.PI*mx/NX,(per?2*Math.PI*my/NY:2*Math.PI*my/NX),Math.random()*2*Math.PI,1]);
+  }
+  const s=r.rms*Math.sqrt(2/out.length); out.forEach(m=>m[3]=s*(0.5+Math.random())); return out;
+}
+function initState(L){
+  layerH=[prm.h1,1-prm.h1];
+  const ph=phys(), pr=P.init; use(pr,ST[0]); common(pr);
+  const ed=(L&&L.ed)||[], a=new Float32Array(32), ty=new Float32Array(8);
+  ed.slice(0,8).forEach((e,k)=>{ a.set([e[0]*NX,e[1]*NY,e[2]*NY,e[3]],4*k); ty[k]=e[4]||0; });
+  gl.uniform4fv(pr.u('uEd'),a); gl.uniform1fv(pr.u('uEdT'),ty); gl.uniform1i(pr.u('uNE'),Math.min(ed.length,8));
+  gl.uniform1i(pr.u('uBal'),L&&L.bal?1:0);
+  gl.uniform1f(pr.u('uCs'),-ph.gp/ph.g*layerH[1]);
+  const fr=L&&L.front; gl.uniform1i(pr.u('uHasFront'),fr?1:0);
+  if(fr){ gl.uniform3f(pr.u('uFront'),fr[0],fr[1],fr[2]*NY); gl.uniform1f(pr.u('uWig'),fr[3]);
+    gl.uniform1fv(pr.u('uPh'),Float32Array.from({length:16},()=>Math.random()*2*Math.PI)); }
+  gl.uniform1f(pr.u('uSlope'),(L&&L.slope)||0);
+  const md=L&&L.rnd?randomModes(L.rnd):[]; const mb=new Float32Array(256); md.forEach((m,k)=>mb.set(m,4*k));
+  gl.uniform4fv(pr.u('uMd'),mb); gl.uniform1i(pr.u('uNM'),md.length);
+  tri(); t=0; newDye(); snapshot();
+}
+function newDye(){ const pr=P.dyeinit; use(pr,D[0]); common(pr); gl.uniform1f(pr.u('uSeed'),Math.random()); tri(); }
+function stage(src,dst,al){
+  const ph=phys();
+  let pr=P.diag; use(pr,Q); common(pr); tx(pr,'uA',0,src.A); tx(pr,'uB',1,src.B); tri();
+  pr=P.tend; use(pr,dst); common(pr);
+  tx(pr,'uA',0,src.A); tx(pr,'uB',1,src.B); tx(pr,'uA0',2,ST[0].A); tx(pr,'uB0',3,ST[0].B); tx(pr,'uQA',4,Q.A); tx(pr,'uQB',5,Q.B);
+  gl.uniform1f(pr.u('uDt'),ph.dt); gl.uniform1f(pr.u('uAl'),al); gl.uniform1f(pr.u('uUmax'),0.8);
+  gl.uniform1f(pr.u('uNu'),prm.nu); gl.uniform1f(pr.u('uDrag'),prm.drag); gl.uniform1f(pr.u('uTau'),prm.tau); gl.uniform1i(pr.u('uWind'),prm.wind);
+  gl.uniform1f(pr.u('uGam'),prm.relax); gl.uniform1f(pr.u('uSlope'),LESSONS[lesson].slope||0.2);
+  tri();
+}
+function step(){ stage(ST[0],ST[1],0); stage(ST[1],ST[2],0.75); stage(ST[2],ST[1],1/3); const x=ST[0]; ST[0]=ST[1]; ST[1]=x; }
+function advPass(src,dst,dt){ const pr=P.adv; use(pr,dst); common(pr); tx(pr,'uS',0,ST[0].A); tx(pr,'uD',1,src.tex); gl.uniform1f(pr.u('uDt'),dt); tri(); }
+function advect(dt){
+  advPass(D[0],D[1],dt); advPass(D[1],D[2],-dt);
+  const pr=P.macc; use(pr,D[3]); common(pr); tx(pr,'uS',0,ST[0].A); tx(pr,'uD',1,D[0].tex); tx(pr,'uF',2,D[1].tex); tx(pr,'uBk',3,D[2].tex);
+  gl.uniform1f(pr.u('uDt'),dt); tri(); const x=D[0]; D[0]=D[3]; D[3]=x;
+}
+function splat(x,y,r,de,du,dv,w,mode){ const pr=P.splat; use(pr,ST[1]); common(pr); tx(pr,'uA',0,ST[0].A); tx(pr,'uB',1,ST[0].B);
+  gl.uniform2f(pr.u('uP'),x,y); gl.uniform1f(pr.u('uR'),r); gl.uniform3f(pr.u('uAmt'),de,du,dv); gl.uniform1f(pr.u('uW'),w); gl.uniform1i(pr.u('uMode'),mode); tri();
+  const s=ST[0]; ST[0]=ST[1]; ST[1]=s; }
+function dyeSplat(x,y,r,col){ const pr=P.dyesplat; use(pr,D[1]); common(pr); tx(pr,'uD',0,D[0].tex);
+  gl.uniform2f(pr.u('uP'),x/NX,y/NY); gl.uniform2f(pr.u('uAsp'),NX/NY,1); gl.uniform1f(pr.u('uR'),r/NY); gl.uniform3f(pr.u('uCol'),...col); tri();
+  const s=D[0]; D[0]=D[1]; D[1]=s; }
+function render(){ const pr=P.disp; use(pr,null); common(pr); tx(pr,'uA',0,ST[0].A); tx(pr,'uB',1,ST[0].B); tx(pr,'uD',2,D[0].tex);
+  gl.uniform1i(pr.u('uMode'),prm.disp); gl.uniform1f(pr.u('uScale'),prm.range); gl.uniform1i(pr.u('uCont'),prm.contours?1:0);
+  gl.uniform1f(pr.u('uCI'),0.02*prm.range); tri(); }
+const px=new Float32Array(4);
+function healthy(){
+  gl.bindFramebuffer(gl.FRAMEBUFFER,ST[0].fb);
+  for(const att of [gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]){
+    gl.readBuffer(att);
+    for(const [x,y] of [[NX>>1,NY>>1],[NX>>2,(3*NY)>>2],[2,2]]){ gl.readPixels(x,y,1,1,gl.RGBA,gl.FLOAT,px);
+      if(!(Number.isFinite(px[0])&&Number.isFinite(px[1])&&Number.isFinite(px[2]))||Math.abs(px[0])>5){ gl.readBuffer(gl.COLOR_ATTACHMENT0); return false; } }
+  }
+  gl.readBuffer(gl.COLOR_ATTACHMENT0); return true;
+}
+
+/* ---------- cursor ---------- */
+let ptr=null;
+function cellPos(e){ const r=canvas.getBoundingClientRect(); return [(e.clientX-r.left)/r.width*NX,(1-(e.clientY-r.top)/r.height)*NY]; }
+const hue=()=>{ const h=Math.random(); return [0,0.33,0.67].map(o=>0.5+0.5*Math.cos(6.28318*(h+o))); };
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+canvas.addEventListener('pointerdown',e=>{ canvas.setPointerCapture(e.pointerId); ptr={last:cellPos(e),moved:0,neg:e.button===2||e.shiftKey,low:e.altKey,col:hue()}; });
+canvas.addEventListener('pointermove',e=>{ if(!ptr) return; const p=cellPos(e); const dx=p[0]-ptr.last[0], dy=p[1]-ptr.last[1];
+  ptr.moved+=Math.hypot(dx,dy);
+  if(ptr.moved>2){ let du=dx*0.03*prm.stir, dv=dy*0.03*prm.stir; const m=Math.hypot(du,dv), cap=0.35*Math.min(prm.stir,1.5);
+    if(m>cap){du*=cap/m;dv*=cap/m;} queue.push({k:'push',x:p[0],y:p[1],du,dv,col:ptr.col,mode:(ptr.low||e.altKey)?3:prm.cur}); }
+  ptr.last=p; });
+const up=()=>{ if(!ptr) return; if(ptr.moved<=2){ const p=ptr.last; queue.push({k:'mound',x:p[0],y:p[1],a:(ptr.neg?-1:1)*prm.amp,col:ptr.col,mode:ptr.low?3:prm.cur}); } ptr=null; };
+canvas.addEventListener('pointerup',up); canvas.addEventListener('pointercancel',up);
+function applyQueue(){ while(queue.length){ const q=queue.shift();
+  if(q.k==='push'){ splat(q.x,q.y,prm.brush,0,q.du,q.dv,0.3,q.mode); if(q.mode!==3) dyeSplat(q.x,q.y,prm.brush*0.6,q.col); }
+  else { splat(q.x,q.y,prm.brush,q.a,0,0,0,q.mode); if(q.mode!==3) dyeSplat(q.x,q.y,prm.brush*0.8,q.col); } } }
+
+/* ---------- units ---------- */
+const SUP={'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹'};
+function sci(v,d=1){ if(v===0) return '0'; if(!Number.isFinite(v)) return '∞'; const ex=Math.floor(Math.log10(Math.abs(v)));
+  if(ex>=-2&&ex<=3) return String(+v.toPrecision(d+1)); const m=(v/10**ex).toFixed(d); return m+'×10'+String(ex).split('').map(c=>SUP[c]).join(''); }
+const sc=()=>{ const dxm=prm.dxkm*1e3, c=prm.cdim; return {dxm,c,T:dxm/c,H:prm.hdim}; };
+const km=cells=>{ if(!Number.isFinite(cells)) return '∞'; const v=cells*prm.dxkm; return (v<10?v.toFixed(1):v.toFixed(0))+' km'; };
+function dur(s){ s=Math.abs(s); if(s<120) return s.toFixed(0)+' s'; if(s<7200) return (s/60).toFixed(0)+' min'; if(s<2*86400) return (s/3600).toFixed(1)+' h'; if(s<730*86400) return (s/86400).toFixed(1)+' days'; return (s/86400/365).toFixed(1)+' yr'; }
+const rateSq=(s,max)=>max*(s/1000)**2, rateInv=(v,max)=>1000*Math.sqrt(v/max);
+
+/* ---------- UI ---------- */
+const sl={
+  f0:{m:s=>s,i:v=>v,f:v=>{const {T}=sc(); return `${sci(v/T)} s⁻¹ · L_d ${km(1/Math.abs(v))} · ${v>0?'N. Hem.':v<0?'S. Hem.':'no rotation'}`;}},
+  beta:{m:s=>rateSq(s,2e-3),i:v=>rateInv(v,2e-3),f:v=>{const {T,dxm}=sc(); return `${sci(v/(T*dxm))} m⁻¹s⁻¹`+(perY()&&v>0?' (off: doubly periodic)':'');}},
+  h1:{m:s=>s,i:v=>v,f:v=>`${(v*prm.hdim).toFixed(0)} m over ${((1-v)*prm.hdim).toFixed(0)} m`},
+  ratio:{m:s=>s,i:v=>v,f:v=>`×${v.toFixed(1)} (time step ${dur(phys().dt*sc().T)})`},
+  tau:{m:s=>s*1e-4,i:v=>v/1e-4,f:v=>{const {c,dxm,H}=sc(); return v===0?'off':`${(1025*H*v*c*c/dxm).toFixed(3)} N/m²`;}},
+  relax:{m:s=>rateSq(s,0.02),i:v=>rateInv(v,0.02),f:v=>{const {T}=sc(); return v===0?'off':`1 / (${dur(T/v)})`;}},
+  drag:{m:s=>rateSq(s,0.02),i:v=>rateInv(v,0.02),f:v=>{const {T}=sc(); return v===0?'off':`1 / (${dur(T/v)})`;}},
+  nu:{m:s=>s,i:v=>v,f:v=>{const {c,dxm}=sc(); return v===0?'off (WENO only)':`${sci(v*dxm*c)} m²/s`;}},
+  steps:{m:s=>Math.round(s),i:v=>v,f:v=>{const {T}=sc(); return `${dur(v*phys().dt*T)} per frame`;}},
+  range:{m:s=>s,i:v=>v,f:v=>{const {c,T,H}=sc(); return (prm.disp===1||prm.disp===2)?`±${(0.1*v*H).toFixed(0)} m`:(prm.disp===3||prm.disp===4)?`±${sci(0.01*v/T)} s⁻¹`:prm.disp>=5?`0 to ${(0.2*v*c).toFixed(2)} m/s`:'(interface shading)';}},
+  amp:{m:s=>s,i:v=>v,f:v=>`${(v*prm.hdim).toFixed(0)} m`},
+  brush:{m:s=>s,i:v=>v,f:v=>km(v)},
+  stir:{m:s=>s,i:v=>v,f:v=>`up to ${(0.35*Math.min(v,1.5)*prm.cdim).toFixed(2)} m/s`},
+};
+function outputs(){ for(const [k,s] of Object.entries(sl)) $('v_'+k).textContent=s.f(prm[k]); readouts(); }
+for(const [k,s] of Object.entries(sl)){ const el=$('s_'+k); el.addEventListener('input',()=>{ prm[k]=s.m(+el.value); outputs(); }); }
+const gridKey=()=>`${NX}x${NY}`;
+function syncUI(){ for(const [k,s] of Object.entries(sl)) $('s_'+k).value=s.i(prm[k]);
+  $('wind').value=prm.wind; $('bound').value=prm.bc; $('grid').value=gridKey(); $('disp').value=prm.disp; $('cur').value=prm.cur;
+  $('contours').checked=prm.contours; $('cdim').value=prm.cdim; $('dxkm').value=prm.dxkm; $('hdim').value=prm.hdim; outputs(); }
+function visibility(){
+  const all=$('all').checked, show=new Set(LESSONS[lesson].knobs);
+  document.querySelectorAll('[data-k]').forEach(el=>el.hidden=!(all||show.has(el.dataset.k)));
+  document.querySelectorAll('h2[data-g]').forEach(h=>h.hidden=!(all||h.dataset.g.split(' ').some(k=>show.has(k))));
+}
+function loadLesson(i){
+  lesson=(i+LESSONS.length)%LESSONS.length; const L=LESSONS[lesson];
+  Object.assign(prm,L.p); [prm.cdim,prm.dxkm,prm.hdim]=L.sc; [NX,NY]=L.grid;
+  $('preset').value=lesson; $('lnum').textContent=`Experiment ${lesson+1} of ${LESSONS.length}`;
+  $('ltitle').textContent=L.t; $('look').textContent=L.look; $('tryit').textContent=L.tryit;
+  $('lref').textContent=L.ref?'Reference: '+L.ref:''; $('lref').hidden=!L.ref;
+  syncUI(); visibility(); alloc(); reset(); setPause(false);
+}
+$('preset').innerHTML=LESSONS.map((L,i)=>`<option value="${i}">${i+1}. ${L.t}</option>`).join('');
+$('preset').addEventListener('change',e=>loadLesson(+e.target.value));
+$('prev').addEventListener('click',()=>loadLesson(lesson-1));
+$('next').addEventListener('click',()=>loadLesson(lesson+1));
+$('all').addEventListener('change',visibility);
+$('wind').addEventListener('change',e=>prm.wind=+e.target.value);
+$('cur').addEventListener('change',e=>prm.cur=+e.target.value);
+$('disp').addEventListener('change',e=>{ prm.disp=+e.target.value; outputs(); });
+$('contours').addEventListener('change',e=>prm.contours=e.target.checked);
+$('bound').addEventListener('change',e=>{ prm.bc=+e.target.value; if(perY()&&prm.beta>0) flash('β is switched off in a doubly periodic domain, since f cannot wrap around in y.'); alloc(); reset(); outputs(); });
+$('grid').addEventListener('change',e=>{ [NX,NY]=e.target.value.split('x').map(Number); alloc(); reset(); outputs(); });
+for(const id of ['cdim','dxkm','hdim']) $(id).addEventListener('input',e=>{ const v=+e.target.value; if(v>0){prm[id]=v; outputs();} });
+const pauseBtn=$('b_pause');
+function setPause(v){ paused=v; pauseBtn.textContent=v?'Run':'Pause'; }
+pauseBtn.addEventListener('click',()=>setPause(!paused));
+$('b_reset').addEventListener('click',()=>reset());
+$('b_flat').addEventListener('click',()=>initState(null));
+$('b_dye').addEventListener('click',newDye);
+addEventListener('keydown',e=>{ const a=document.activeElement; if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&a.type!=='range'&&a.type!=='checkbox') return;
+  if(e.code==='Space'){ e.preventDefault(); setPause(!paused); } else if(e.key==='r'||e.key==='R') reset(); });
+
+function readouts(){
+  const {T,dxm,c,H}=sc(), ph=phys(), f0=Math.abs(prm.f0), b=betaEff();
+  const Ldi=f0>0?ph.ci/f0:Infinity, Lde=f0>0?ph.ce/f0:Infinity;
+  const gpd=c*c*H/(prm.h1*(1-prm.h1)*H*H);
+  const rows=[
+    ['Internal deformation radius', km(Ldi)],
+    ['External deformation radius', km(Lde)],
+    ['Inertial period 2π/|f₀|', f0>0?dur(2*Math.PI/f0*T):'∞'],
+    ['Reduced gravity g′', `${sci(gpd,2)} m/s² (Δρ/ρ ${sci(gpd/9.81,1)})`],
+    ['Model surface wave speed', `${(ph.ce*c).toFixed(1)} m/s (real ≈ ${Math.sqrt(9.81*H).toFixed(0)} m/s)`],
+    ['β compared with Earth at 30°', b>0?`${(b/(T*dxm)/2.0e-11).toFixed(1)}×`:'n/a'],
+    ['Long baroclinic Rossby speed', b>0&&f0>0?`${(b*Ldi*Ldi*c*100).toFixed(1)} cm/s`:'n/a'],
+    ['Domain', `${km(NX)} × ${km(NY)}`],
+    ['Grid', `${NX} × ${NY}${f0>0?', '+Ldi.toFixed(0)+' cells per internal L_d':''}`],
+    ['Time step', dur(ph.dt*T)],
+    ...(openF().some(Boolean)?[['Sponge layer width', km(spW())]]:[]),
+  ];
+  $('ro').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+}
+function hud(fps){
+  const {T}=sc();
+  const ip=prm.f0!==0?`  ·  ${(t*Math.abs(prm.f0)/(2*Math.PI)).toFixed(1)} inertial periods`:'';
+  $('hud').innerHTML=`t = <b>${dur(t*T)}</b>${ip}<br>${NX}×${NY}  ·  ${fps} fps${paused?'  ·  paused':''}`;
+}
+let msgT=0; function flash(m){ const e=$('msg'); e.textContent=m; e.style.display='block'; clearTimeout(msgT); msgT=setTimeout(()=>e.style.display='none',4000); }
+function reset(){ initState(LESSONS[lesson]); outputs(); }
+
+/* ---------- loop ---------- */
+let lastKey='';
+function resize(){ const r=view.getBoundingClientRect(), a=NX/NY;
+  const w=Math.max(64,r.width-24), h=Math.max(64,r.height-24);
+  const cw=Math.floor(Math.min(w,h*a)), ch=Math.floor(cw/a);
+  const key=cw+'x'+ch; if(key===lastKey) return; lastKey=key;
+  canvas.style.width=cw+'px'; canvas.style.height=ch+'px';
+  const d=Math.min(devicePixelRatio||1,2); canvas.width=Math.round(cw*d); canvas.height=Math.round(ch*d); }
+let lastRewind=-1e9, tPrev=performance.now(), fps=0, acc=0, cnt=0;
+function frame(now){
+  resize(); applyQueue();
+  if(!paused){ const dt=phys().dt; for(let k=0;k<prm.steps;k++) step(); advect(prm.steps*dt); t+=prm.steps*dt; }
+  render();
+  if(++frames%30===0){
+    if(healthy()){ if(frames%120===0) snapshot(); }
+    else if(performance.now()-lastRewind>3000){ lastRewind=performance.now(); rewind(); flash('Went unstable, rewound a few seconds. Try a gentler push or more drag.'); }
+    else { reset(); flash('Still unstable, so the experiment was reset.'); }
+  }
+  acc+=now-tPrev; tPrev=now; cnt++; if(acc>500){ fps=Math.round(1000*cnt/acc); acc=0; cnt=0; }
+  hud(fps);
+  requestAnimationFrame(frame);
+}
+loadLesson(0);
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

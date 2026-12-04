@@ -23,15 +23,27 @@ Boundaries: closed basin, channel (periodic in x), doubly periodic (f-plane only
 
 Each experiment has a "what to look for" and "try this" card and shows only the controls it needs ("Show all controls" reveals everything). Knobs are labeled in dimensional units using editable scales (c, Δx, H).
 
+## Two-layer page
+
+`two-layer.html` is a sister page with two active layers (light over dense water, free surface, flat bottom). The potential vorticity flux and the thickness fluxes use fifth-order WENO-Z upwind reconstruction (in the spirit of Oceananigans.jl). Experiments:
+
+1. Two kinds of waves: barotropic and baroclinic
+2. Baroclinic instability of a front (Phillips problem)
+3. Forced baroclinic turbulence: zonal jets
+4. Two-layer wind-driven gyres
+5. Sandbox
+
+The cursor can act on the upper layer, the lower layer, the whole column (barotropic) or the layers in opposite directions (baroclinic); hold Alt to act on the lower layer. Surface gravity waves are slowed to a few times the internal wave speed so the model runs in real time.
+
 ## Model
 
 ```
 ∂h/∂t + ∇·(h u) = −Q − γη
-∂u/∂t + (f + ζ) ẑ × u = −∇(g′η + |u|²/2) + τ x̂/(ρ₀ h) − r u + ν ∇²u
+∂u/∂t + (f + ζ) k × u = −∇(g′η + |u|²/2) + (τ/ρ₀h) i − r u + ν ∇²u
 h = H + η,   f = f₀ + β (y − L/2)
 ```
 
-Arakawa C-grid, energy-conserving vorticity scheme (Sadourny 1975), SSP-RK3 time stepping, free-slip walls, optional periodic channel. Internally Δx = H = c = √(g′H) = 1. Speeds are capped at 0.8c and the layer cannot thin below 0.1H as a safety valve for hard cursor forcing.
+Arakawa C-grid, energy-conserving vorticity scheme (Sadourny 1975), biharmonic hyperviscosity, SSP-RK3 time stepping; dye uses MacCormack advection with a limiter, free-slip walls, optional periodic channel. Internally Δx = H = c = √(g′H) = 1. Speeds are capped at 0.8c and the layer cannot thin below 0.1H as a safety valve for hard cursor forcing.
 
 ## Running locally
 

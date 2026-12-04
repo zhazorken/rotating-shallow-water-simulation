@@ -41,6 +41,7 @@ h2{font-size:13px;font-weight:600;margin:18px 0 6px;color:var(--mute)}
 .card h3{font-size:17px;margin:0 0 6px;line-height:1.2}
 .card .k{font-size:12px;font-weight:600;color:var(--acc);margin:8px 0 0}
 .card p{margin:0;font-size:14px}
+.card .ref{font-size:12px;color:var(--mute);margin-top:8px}
 .row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;margin:8px 0}
 .row label{font-size:14px}
 .row output{font:12px "IBM Plex Mono",monospace;color:var(--mute);text-align:right}
@@ -87,6 +88,7 @@ p.note{font-size:13px;color:var(--mute)}
       <h3 id="ltitle"></h3>
       <p class="k">What to look for</p><p id="look"></p>
       <p class="k">Try this</p><p id="tryit"></p>
+      <p class="ref" id="lref"></p>
     </div>
     <div class="btns">
       <button id="b_pause" class="pri">Pause</button>
@@ -100,17 +102,19 @@ p.note{font-size:13px;color:var(--mute)}
     <div class="row" data-k="f0"><label for="s_f0">Coriolis f₀ (domain center)</label><output id="v_f0"></output><input type="range" id="s_f0" min="-0.2" max="0.2" step="0.001"></div>
     <div class="row" data-k="beta"><label for="s_beta">β = df/dy</label><output id="v_beta"></output><input type="range" id="s_beta" min="0" max="1000" step="1"></div>
 
-    <h2 data-g="wind tau nu drag">Forcing and dissipation</h2>
+    <h2 data-g="wind tau heat cool nu drag">Forcing and dissipation</h2>
     <label class="chk" data-k="wind" style="display:grid;gap:4px"><span>Wind stress pattern</span>
       <select id="wind"><option value="0">Off</option><option value="1">Single gyre: −τ₀ cos(πy/L)</option><option value="2">Double gyre: −τ₀ cos(2πy/L)</option></select></label>
     <div class="row" data-k="tau"><label for="s_tau">Wind stress τ₀</label><output id="v_tau"></output><input type="range" id="s_tau" min="0" max="10" step="0.1"></div>
+    <div class="row" data-k="heat"><label for="s_heat">Heating (mass sink at center)</label><output id="v_heat"></output><input type="range" id="s_heat" min="0" max="10" step="0.1"></div>
+    <div class="row" data-k="cool"><label for="s_cool">Newtonian cooling of η</label><output id="v_cool"></output><input type="range" id="s_cool" min="0" max="1000" step="1"></div>
     <div class="row" data-k="nu"><label for="s_nu">Viscosity ν</label><output id="v_nu"></output><input type="range" id="s_nu" min="0" max="0.5" step="0.005"></div>
     <div class="row" data-k="drag"><label for="s_drag">Linear drag r</label><output id="v_drag"></output><input type="range" id="s_drag" min="0" max="1000" step="1"></div>
 
     <h2 data-g="domain">Domain</h2>
     <div class="dim two" data-k="domain">
-      <label>Boundaries<select id="bound"><option value="0">Closed basin</option><option value="1">Zonal channel (periodic x)</option></select></label>
-      <label>Grid<select id="grid"><option>256</option><option selected>512</option><option>1024</option></select></label>
+      <label>Boundaries<select id="bound"><option value="0">Closed basin</option><option value="1">Channel (periodic x)</option><option value="2">Doubly periodic (no β)</option><option value="3">Open on all sides (sponge)</option><option value="4">Periodic x, open north/south</option></select></label>
+      <label>Grid<select id="grid"><option>256x256</option><option>512x512</option><option>1024x1024</option><option>1024x256</option><option>1024x512</option><option>2048x512</option></select></label>
     </div>
 
     <h2>Display</h2>
@@ -134,8 +138,8 @@ p.note{font-size:13px;color:var(--mute)}
     <table class="ro" id="ro"></table>
 
     <h2>Model</h2>
-    <div class="eq">∂ₜh + ∇·(h𝐮) = 0<br>∂ₜ𝐮 + (f+ζ) 𝐳̂×𝐮 = −∇(g′η + ½|𝐮|²)<br>&nbsp;&nbsp;&nbsp;&nbsp;+ τ𝐱̂/(ρ₀h) − r𝐮 + ν∇²𝐮<br>h = H + η,&nbsp; f = f₀ + β(y − L/2)</div>
-    <p class="note">Arakawa C-grid, energy-conserving vorticity scheme (Sadourny), SSP-RK3 time stepping, free-slip walls. Internally Δx = H = c = 1. For robustness, speeds are capped at 0.8c and the layer cannot thin below 0.1H; if the run goes unstable it rewinds a few seconds. Space pauses, R resets.</p>
+    <div class="eq">∂ₜh + ∇·(h𝐮) = −Q − γη<br>∂ₜ𝐮 + (f+ζ) 𝐳̂×𝐮 = −∇(g′η + ½|𝐮|²)<br>&nbsp;&nbsp;&nbsp;&nbsp;+ τ𝐱̂/(ρ₀h) − r𝐮 + ν∇²𝐮<br>h = H + η,&nbsp; f = f₀ + β(y − L/2)</div>
+    <p class="note">Arakawa C-grid, energy-conserving vorticity scheme (Sadourny), SSP-RK3 time stepping, free-slip walls. Internally Δx = H = c = 1. Q is the heating mass sink, γ the Newtonian cooling. Open boundaries are sponge layers (hatched) that damp η and 𝐮 toward rest, so waves leave with little reflection; they are absorbing layers, not true radiation conditions. For robustness, speeds are capped at 0.8c and the layer cannot thin below 0.1H; if the run goes unstable it rewinds a few seconds. Space pauses, R resets.</p>
   </aside>
 </div>
 
@@ -151,53 +155,68 @@ if(!gl.getExtension('EXT_color_buffer_float')) fatal('This GPU/browser cannot re
 const linF = !!gl.getExtension('OES_texture_float_linear');
 
 /* ---------- parameters and lessons ---------- */
-const prm = {f0:0.05,beta:0,nu:0.05,drag:0,tau:0,wind:0,periodic:false,steps:6,disp:1,range:1,contours:false,brush:20,amp:0.15,stir:1,cdim:2.5,dxkm:1.25,hdim:200};
-const base = {beta:0,nu:0.02,drag:0,tau:0,wind:0,range:1,contours:false};
+const prm = {f0:0.05,beta:0,nu:0.05,drag:0,tau:0,wind:0,heat:0,cool:0,bc:0,steps:6,disp:1,range:1,contours:false,brush:20,amp:0.15,stir:1,cdim:2.5,dxkm:1.25,hdim:200};
+const base = {beta:0,nu:0.02,drag:0,tau:0,wind:0,heat:0,cool:0,range:1,contours:false};
 const four = [[0.3,0.62,0.05,0.25],[0.62,0.38,0.05,-0.2],[0.78,0.72,0.04,0.2],[0.2,0.3,0.045,-0.2]];
 const LESSONS = [
- {t:'Gravity waves, no rotation', knobs:['amp','brush'], sc:[2.5,1.25,200],
+ {t:'Gravity waves, no rotation', knobs:['amp','brush','domain'], sc:[2.5,1.25,200], grid:[512,512],
   look:'The mound collapses and its water runs away as a ring of gravity waves moving at speed c. With no rotation, nothing is left behind: the surface ends up flat.',
-  tryit:'Click to drop more mounds and watch the rings pass through each other and bounce off the walls. Keep this picture in mind for the next experiment.',
-  p:{...base,f0:0,periodic:false,steps:4,disp:1,range:1}, ed:[[0.5,0.5,0.06,0.25]]},
- {t:'Turn on rotation: geostrophic adjustment', knobs:['f0','amp','brush'], sc:[2.5,1.25,200],
+  tryit:'Click to drop more mounds and watch the rings pass through each other and bounce off the walls. Then set Boundaries to Open and reset: the waves leave through sponge layers instead of reflecting.',
+  p:{...base,f0:0,bc:0,steps:4,disp:1}, ed:[[0.5,0.5,0.06,0.25]]},
+ {t:'Turn on rotation: geostrophic adjustment', knobs:['f0','amp','brush'], sc:[2.5,1.25,200], grid:[512,512],
   look:'Same mound, now rotating. Gravity waves still leave, but a dome about one deformation radius L_d across stays behind, spinning clockwise. The η contours are now streamlines: the flow is geostrophic.',
   tryit:'Lower f₀ and press Reset: L_d grows and less water stays. Make f₀ negative (Southern Hemisphere): the dome spins the other way.',
-  p:{...base,f0:0.05,periodic:false,steps:6,disp:1,contours:true}, ed:[[0.5,0.5,0.08,0.3]]},
- {t:'A front becomes a jet', knobs:['f0'], sc:[2.5,1.25,200],
-  look:'The interface starts as a sharp step, like a dam about to break. Rotation stops it from slumping all the way: it settles into a geostrophic jet along the front, about L_d wide, with inertial wiggles on top.',
-  tryit:'Set f₀ to 0 and press Reset: the step slumps away completely. Then try a few values of f₀ and compare jet widths.',
-  p:{...base,f0:0.05,periodic:true,steps:6,disp:3,range:0.5,contours:false}, front:[0.1,3,0.5,0,0]},
- {t:'The jet goes unstable', knobs:['f0','nu'], sc:[2.5,1.25,200],
-  look:'A narrow jet in geostrophic balance, nudged with a small wiggle. The wiggle grows into meanders that roll up into eddies (barotropic instability).',
-  tryit:'Raise the viscosity and reset: the jet survives longer. Lower f₀ (wider L_d compared with the jet) and see how the eddy size changes.',
-  p:{...base,f0:0.08,nu:0.01,periodic:true,steps:15,disp:0}, front:[0.1,8,0.5,2,8], bal:true},
- {t:'Coastal Kelvin wave', knobs:['f0','amp'], sc:[2.5,1.25,200],
+  ref:'Rossby (1938); Gill, Atmosphere-Ocean Dynamics, ch. 7.',
+  p:{...base,f0:0.05,bc:0,steps:6,disp:1,contours:true}, ed:[[0.5,0.5,0.08,0.3]]},
+ {t:'A front adjusts into a jet', knobs:['f0'], sc:[2.5,1.25,200], grid:[512,512],
+  look:'The interface starts as a sharp step, like a dam about to break. Rotation stops it from slumping all the way: it settles into a geostrophic jet along the front, about L_d wide, with inertial waves on top.',
+  tryit:'Set f₀ to 0 and press Reset: the step slumps away completely. The next experiment asks what happens when such a jet is narrow.',
+  ref:'The one-dimensional Rossby adjustment problem; Gill (1976).',
+  p:{...base,f0:0.05,bc:1,steps:6,disp:3,range:0.5}, front:[0.1,3,0.5,0]},
+ {t:'Bickley jet: barotropic instability', knobs:['f0','nu'], sc:[2.5,1.25,200], grid:[1024,256],
+  look:'A sech² jet in geostrophic balance, seeded with small random wiggles. The fastest-growing wavelength wins: the jet meanders, its two flanks of opposite vorticity roll up, and a vortex street forms. It draws energy from the horizontal shear.',
+  tryit:'Raise the viscosity and reset: growth slows. Lower f₀ so L_d grows compared with the jet width: the eddies get bigger and the cyclone-anticyclone asymmetry changes.',
+  ref:'Bickley jet; compare the Oceananigans.jl shallow-water Bickley jet example.',
+  p:{...base,f0:0.05,nu:0.01,bc:1,steps:12,disp:2,range:3}, front:[0.05,6,0.5,1.5], bal:true},
+ {t:'Coastal Kelvin wave', knobs:['f0','amp'], sc:[2.5,1.25,200], grid:[512,512],
   look:'A mound against the southern wall. Part of it leaves as a Kelvin wave trapped within about L_d of the coast. In the Northern Hemisphere the coast stays on the wave\'s right, so it circles the basin counterclockwise.',
   tryit:'Make f₀ negative and reset: it goes clockwise. Make f₀ larger: the wave hugs the wall more tightly.',
-  p:{...base,f0:0.05,periodic:false,steps:5,disp:1,range:0.7}, ed:[[0.5,0.03,0.06,0.25]]},
- {t:'β-plane: eddies drift west', knobs:['beta','f0'], sc:[2.5,1.25,200],
+  p:{...base,f0:0.05,bc:0,steps:5,disp:1,range:0.7}, ed:[[0.5,0.03,0.06,0.25]]},
+ {t:'β-plane: eddies drift west', knobs:['beta','f0'], sc:[2.5,1.25,200], grid:[512,512],
   look:'Now f increases northward. Balanced eddies drift west at about the long Rossby wave speed βL_d². Highs (anticyclones) veer equatorward and lows (cyclones) poleward. β here is several times Earth\'s (see the table) so the drift shows within seconds.',
   tryit:'Set β to 0 and reset: the eddies stay put. Double β: they drift faster.',
-  p:{...base,f0:0.05,beta:1e-4,nu:0.03,periodic:true,steps:20,disp:0,contours:true}, ed:four, bal:true},
- {t:'Equatorial waves', knobs:['beta'], sc:[2.5,18,150],
+  ref:'McWilliams and Flierl (1979); Chelton et al. (2011) for observed eddy drift.',
+  p:{...base,f0:0.05,beta:1e-4,nu:0.03,bc:1,steps:20,disp:0,contours:true}, ed:four, bal:true},
+ {t:'Shallow-water turbulence (f-plane)', knobs:['f0','nu','domain'], sc:[2.5,1.25,200], grid:[512,512],
+  look:'A random field of balanced eddies in a doubly periodic box. Like-signed vortices merge and the flow organizes into fewer, larger vortices (the inverse cascade). Watch the anticyclones: at finite Rossby number they tend to outlive the cyclones.',
+  tryit:'Change f₀ and reset: when L_d is small compared with the eddies, merging stalls. Switch the display to dye to see the stirring.',
+  ref:'Compare the Oceananigans.jl two-dimensional turbulence example; Polvani et al. (1994).',
+  p:{...base,f0:0.04,nu:0.008,bc:2,steps:12,disp:2,range:1.5}, rnd:{lo:8,hi:16,rms:0.02}, bal:true},
+ {t:'Equatorial Kelvin and Rossby waves', knobs:['beta'], sc:[2.5,18,150], grid:[1024,256],
   look:'f changes sign at the middle line, the equator. The bump splits into an eastward Kelvin wave trapped at the equator and slower westward Rossby waves on either side. The scales are close to the real Pacific.',
   tryit:'Increase β and reset: the equatorial waveguide narrows, since its width is √(c/β). Drop a mound off the equator and compare.',
-  p:{...base,f0:0,beta:3e-3,periodic:true,steps:4,disp:1}, ed:[[0.3,0.5,0.04,0.15]]},
- {t:'Wind-driven gyre', knobs:['tau','nu','drag','beta','wind'], sc:[2.5,5,400],
+  ref:'Matsuno (1966).',
+  p:{...base,f0:0,beta:3e-3,bc:1,steps:5,disp:1}, ed:[[0.25,0.5,0.08,0.15]]},
+ {t:'Gill response to equatorial heating', knobs:['heat','cool','drag','beta'], sc:[2.5,18,150], grid:[512,256],
+  look:'Steady heating at the center thins the layer, as rising air would in the atmosphere. A Kelvin wave carries the response east and Rossby waves carry it west, leaving the classic Gill pattern: a long tongue to the east and a pair of gyres to the west, held steady by damping.',
+  tryit:'Lower the damping (cooling and drag) and the pattern stretches farther east and west. Switch the display to speed or vorticity to see the twin cyclones.',
+  ref:'Matsuno (1966); Gill (1980), the Matsuno-Gill pattern.',
+  p:{...base,f0:0,beta:3e-3,nu:0.02,drag:0.0055,cool:0.0055,heat:2e-3,bc:1,steps:8,disp:1,range:0.6,contours:true}, gill:[0.5,0.5,40,18]},
+ {t:'Wind-driven gyre', knobs:['tau','nu','drag','beta','wind'], sc:[2.5,5,400], grid:[512,512],
   look:'Westerly winds in the north and easterlies in the south spin up the basin. Rossby waves carry the response west, and a narrow, fast western boundary current forms, like the Gulf Stream.',
   tryit:'Lower the viscosity: the boundary current narrows (Munk width). Set β to 0 and reset: the gyre loses its westward squeeze.',
-  p:{...base,f0:0.04,beta:1e-4,nu:0.3,drag:1e-3,tau:2e-4,wind:1,periodic:false,steps:40,disp:1,range:1.5,contours:true}},
- {t:'Double gyre: an eddying ocean', knobs:['tau','nu','drag'], sc:[2.5,5,400],
+  ref:'Stommel (1948); Munk (1950).',
+  p:{...base,f0:0.04,beta:1e-4,nu:0.3,drag:1e-3,tau:2e-4,wind:1,bc:0,steps:40,disp:1,range:1.5,contours:true}},
+ {t:'Double gyre: an eddying ocean', knobs:['tau','nu','drag'], sc:[2.5,5,400], grid:[512,512],
   look:'Two gyres meet in a jet that separates from the western boundary, meanders and sheds eddies, a toy Gulf Stream extension.',
   tryit:'Raise viscosity to calm it down, or increase the wind to make it more turbulent.',
-  p:{...base,f0:0.04,beta:1e-4,nu:0.08,drag:5e-4,tau:3e-4,wind:2,periodic:false,steps:40,disp:0,range:1.5}},
- {t:'Sandbox', knobs:['f0','beta','nu','drag','amp','brush','stir','domain'], sc:[2.5,1.25,200],
+  p:{...base,f0:0.04,beta:1e-4,nu:0.08,drag:5e-4,tau:3e-4,wind:2,bc:0,steps:40,disp:0,range:1.5}},
+ {t:'Sandbox', knobs:['f0','beta','nu','drag','amp','brush','stir','domain'], sc:[2.5,1.25,200], grid:[512,512],
   look:'A resting ocean with gentle β. Everything is yours.',
   tryit:'Drag across the tank and watch the push turn right, ring with inertial oscillations, and leave a balanced eddy pair behind.',
-  p:{...base,f0:0.05,beta:5e-5,nu:0.03,periodic:false,steps:8,disp:0}},
+  p:{...base,f0:0.05,beta:5e-5,nu:0.03,bc:0,steps:8,disp:0}},
 ];
-const ALWAYS = [];
-let lesson = 0, N = 512;
+let lesson = 0, NX = 512, NY = 512;
 
 /* ---------- GL plumbing ---------- */
 const VS = `#version 300 es
@@ -206,13 +225,14 @@ void main(){ vUv=aPos*0.5+0.5; gl_Position=vec4(aPos,0.0,1.0); }`;
 const HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 in vec2 vUv; out vec4 o;
-uniform sampler2D uS; uniform ivec2 uN; uniform int uPeriodic;
+uniform sampler2D uS; uniform ivec2 uN; uniform int uPeriodic; uniform int uPeriodicY;
 uniform float uG, uH, uF0, uBeta;
 vec4 S(ivec2 p){
   bool gx=false, gy=false;
   if(uPeriodic==1){ if(p.x<0) p.x+=uN.x; else if(p.x>=uN.x) p.x-=uN.x; }
   else { if(p.x<0){p.x=0;gx=true;} else if(p.x>=uN.x){p.x=uN.x-1;gx=true;} }
-  if(p.y<0){p.y=0;gy=true;} else if(p.y>=uN.y){p.y=uN.y-1;gy=true;}
+  if(uPeriodicY==1){ if(p.y<0) p.y+=uN.y; else if(p.y>=uN.y) p.y-=uN.y; }
+  else { if(p.y<0){p.y=0;gy=true;} else if(p.y>=uN.y){p.y=uN.y-1;gy=true;} }
   vec4 s=texelFetch(uS,p,0);
   if(gx) s.g=0.0;
   if(gy) s.b=0.0;
@@ -220,11 +240,25 @@ vec4 S(ivec2 p){
 }
 float fy(float y){ return uF0 + uBeta*(y-0.5*float(uN.y)); }
 float hh(float e){ return max(uH+e, 0.05*uH); }
-vec2 wrapd(vec2 r){ if(uPeriodic==1){ float L=float(uN.x); r.x -= L*floor(r.x/L+0.5);} return r; }
+vec2 wrapd(vec2 r){
+  if(uPeriodic==1){ float L=float(uN.x); r.x -= L*floor(r.x/L+0.5); }
+  if(uPeriodicY==1){ float L=float(uN.y); r.y -= L*floor(r.y/L+0.5); }
+  return r;
+}
+uniform ivec4 uOpen; uniform float uSpW;
+float sponge(vec2 x){
+  float s=0.0;
+  if(uOpen.x==1) s=max(s,1.0-x.x/uSpW);
+  if(uOpen.y==1) s=max(s,1.0-(float(uN.x)-x.x)/uSpW);
+  if(uOpen.z==1) s=max(s,1.0-x.y/uSpW);
+  if(uOpen.w==1) s=max(s,1.0-(float(uN.y)-x.y)/uSpW);
+  s=clamp(s,0.0,1.0); return s*s;
+}
+void walls(ivec2 p, inout vec3 s){ if(uPeriodic==0 && p.x==uN.x-1) s.g=0.0; if(uPeriodicY==0 && p.y==uN.y-1) s.b=0.0; }
 `;
 
 const SIM = HEAD + `
-uniform sampler2D uS0; uniform float uNu, uDrag, uTau, uDt, uA, uUmax; uniform int uWind;
+uniform sampler2D uS0; uniform float uNu, uDrag, uTau, uDt, uA, uUmax, uQ, uCool; uniform int uWind; uniform vec4 uHeat;
 void main(){
   ivec2 p=ivec2(gl_FragCoord.xy);
   vec4 C=S(p), E=S(p+ivec2(1,0)), W=S(p+ivec2(-1,0)), Nn=S(p+ivec2(0,1)), Ss=S(p+ivec2(0,-1));
@@ -239,7 +273,8 @@ void main(){
   float qNE=(fy(y+1.0) + (E.b-C.b) - (Nn.g-C.g)) / (0.25*(hC+hE+hN+hNE));
   float qSE=(fy(y)     + (SE.b-Ss.b) - (C.g-Ss.g)) / (0.25*(hS+hSE+hC+hE));
   float qNW=(fy(y+1.0) + (C.b-W.b) - (NW.g-W.g)) / (0.25*(hW+hC+hNW+hN));
-  float de = -(Uc-Uw) - (Vc-Vs);
+  float de = -(Uc-Uw) - (Vc-Vs) - uCool*C.r;
+  if(uQ>0.0){ vec2 r=wrapd(vec2(p)+0.5-uHeat.xy); de -= uQ*exp(-(r.x*r.x)/(uHeat.z*uHeat.z)-(r.y*r.y)/(uHeat.w*uHeat.w)); }
   float du =  0.25*(qNE*(Vc+Ve) + qSE*(Vs+Vse)) - (Be-Bc);
   float dv = -0.25*(qNE*(Uc+Un) + qNW*(Uw+Unw)) - (Bn-Bc);
   du += uNu*(E.g+W.g+Nn.g+Ss.g-4.0*C.g) - uDrag*C.g;
@@ -249,31 +284,34 @@ void main(){
     float tau = uWind==1 ? -uTau*cos(3.14159265*yy) : -uTau*cos(6.28318531*yy);
     du += tau/(0.5*(hC+hE));
   }
+  float sg=0.2*sponge(vec2(p)+0.5);
+  de-=sg*C.r; du-=sg*C.g; dv-=sg*C.b;
   vec3 s0=texelFetch(uS0,p,0).rgb;
   vec3 nw=uA*s0 + (1.0-uA)*(C.rgb + uDt*vec3(de,du,dv));
   nw.g=clamp(nw.g,-uUmax,uUmax); nw.b=clamp(nw.b,-uUmax,uUmax);
   nw.r=max(nw.r,-0.9);
-  if(uPeriodic==0 && p.x==uN.x-1) nw.g=0.0;
-  if(p.y==uN.y-1) nw.b=0.0;
+  walls(p,nw);
   o=vec4(nw,0.0);
 }`;
 
 const INIT = HEAD + `
 uniform vec4 uEd[8]; uniform int uNE; uniform int uBal;
-uniform vec3 uFront; uniform vec2 uWig; uniform int uHasFront;
+uniform vec3 uFront; uniform float uWig; uniform float uPh[16]; uniform int uHasFront;
+uniform vec4 uMd[64]; uniform int uNM;
 float etaAt(vec2 x){
   float e=0.0;
   for(int k=0;k<8;k++){ if(k>=uNE) break; vec4 d=uEd[k]; vec2 r=wrapd(x-d.xy); e+=d.w*exp(-dot(r,r)/(d.z*d.z)); }
   if(uHasFront==1){
-    float y0=uFront.z + uWig.x*sin(6.28318531*uWig.y*x.x/float(uN.x));
-    e+=uFront.x*tanh((x.y-y0)/uFront.y);
+    float wig=0.0;
+    for(int k=0;k<16;k++) wig+=sin(6.28318531*float(3*(k+1))*x.x/float(uN.x)+uPh[k]);
+    e+=uFront.x*tanh((x.y-uFront.z-0.25*uWig*wig)/uFront.y);
   }
+  for(int k=0;k<64;k++){ if(k>=uNM) break; vec4 m=uMd[k]; e+=m.w*cos(m.x*x.x+m.y*x.y+m.z); }
   return e;
 }
 void main(){
   ivec2 p=ivec2(gl_FragCoord.xy);
-  vec2 c=vec2(p)+0.5;
-  float eta=etaAt(c), u=0.0, v=0.0;
+  float eta=etaAt(vec2(p)+0.5), u=0.0, v=0.0;
   if(uBal==1){
     vec2 pu=vec2(float(p.x)+1.0,float(p.y)+0.5), pv=vec2(float(p.x)+0.5,float(p.y)+1.0);
     float fu=fy(pu.y), fv=fy(pv.y);
@@ -282,9 +320,9 @@ void main(){
     if(abs(fu)>0.005) u=-uG*ey/fu;
     if(abs(fv)>0.005) v= uG*ex/fv;
   }
-  if(uPeriodic==0 && p.x==uN.x-1) u=0.0;
-  if(p.y==uN.y-1) v=0.0;
-  o=vec4(eta,u,v,0.0);
+  vec3 s=vec3(eta,clamp(u,-0.6,0.6),clamp(v,-0.6,0.6));
+  walls(p,s);
+  o=vec4(s,0.0);
 }`;
 
 const SPLAT = HEAD + `
@@ -297,9 +335,8 @@ void main(){
   s.r=mix(s.r,tgt,g(vec2(p)+0.5));
   s.g=mix(s.g,uAmt.y,uW*g(vec2(float(p.x)+1.0,float(p.y)+0.5)));
   s.b=mix(s.b,uAmt.z,uW*g(vec2(float(p.x)+0.5,float(p.y)+1.0)));
-  if(uPeriodic==0 && p.x==uN.x-1) s.g=0.0;
-  if(p.y==uN.y-1) s.b=0.0;
-  o=s;
+  vec3 q=s.rgb; walls(p,q);
+  o=vec4(q,0.0);
 }`;
 
 const DYEINIT = HEAD + `
@@ -308,15 +345,17 @@ vec3 pal(float t){ return 0.5+0.5*cos(6.28318*(t+vec3(0.0,0.33,0.67))); }
 void main(){
   float band=floor(vUv.y*8.0)/8.0;
   vec3 col=pal(band*0.85+uSeed);
-  float ck=mod(floor(vUv.x*16.0)+floor(vUv.y*16.0),2.0);
+  float ax=float(uN.x)/float(uN.y);
+  float ck=mod(floor(vUv.x*16.0*ax)+floor(vUv.y*16.0),2.0);
   o=vec4(col*(0.55+0.35*ck),1.0);
 }`;
 
 const DYESPLAT = `#version 300 es
 precision highp float; in vec2 vUv; out vec4 o;
-uniform sampler2D uD; uniform vec2 uP; uniform float uR; uniform vec3 uCol; uniform int uPeriodic;
+uniform sampler2D uD; uniform vec2 uP; uniform float uR; uniform vec3 uCol; uniform int uPeriodic; uniform int uPeriodicY; uniform vec2 uAsp;
 void main(){
-  vec2 r=vUv-uP; if(uPeriodic==1) r.x-=floor(r.x+0.5);
+  vec2 r=vUv-uP; if(uPeriodic==1) r.x-=floor(r.x+0.5); if(uPeriodicY==1) r.y-=floor(r.y+0.5);
+  r*=uAsp;
   float g=exp(-dot(r,r)/(uR*uR));
   vec4 d=texture(uD,vUv);
   o=vec4(mix(d.rgb,uCol,0.85*g),1.0);
@@ -334,7 +373,7 @@ void main(){
 const DISPLAY = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 in vec2 vUv; out vec4 o;
-uniform sampler2D uS; uniform sampler2D uD; uniform ivec2 uN; uniform int uMode; uniform float uScale; uniform int uCont; uniform float uCI;
+uniform sampler2D uS; uniform sampler2D uD; uniform ivec2 uN; uniform int uMode; uniform float uScale; uniform int uCont; uniform float uCI; uniform ivec4 uOpen; uniform float uSpW;
 vec3 div(float t){
   t=clamp(t,-1.0,1.0);
   vec3 mid=vec3(0.96,0.96,0.95), nm=vec3(0.36,0.62,0.80), n=vec3(0.05,0.20,0.42), pm=vec3(0.93,0.50,0.40), p=vec3(0.45,0.03,0.12);
@@ -373,6 +412,14 @@ void main(){
     float d=abs(fract(e)-0.5)/fw;
     col=mix(col,vec3(0.06,0.08,0.1),0.55*(1.0-clamp(d,0.0,1.0)));
   }
+  vec2 xc=vUv*vec2(uN); float sp=0.0;
+  if(uOpen.x==1) sp=max(sp,1.0-xc.x/uSpW);
+  if(uOpen.y==1) sp=max(sp,1.0-(float(uN.x)-xc.x)/uSpW);
+  if(uOpen.z==1) sp=max(sp,1.0-xc.y/uSpW);
+  if(uOpen.w==1) sp=max(sp,1.0-(float(uN.y)-xc.y)/uSpW);
+  sp=clamp(sp,0.0,1.0);
+  float hatch=step(0.5,fract((gl_FragCoord.x+gl_FragCoord.y)/14.0));
+  col=mix(col,col*0.82,sp*(0.5+0.5*hatch));
   o=vec4(col,1.0);
 }`;
 
@@ -388,30 +435,35 @@ function prog(fs){ const p=gl.createProgram(); gl.attachShader(p,vso); gl.attach
   const L={}; return {p,u:n=>(n in L)?L[n]:(L[n]=gl.getUniformLocation(p,n))}; }
 const P={sim:prog(SIM),init:prog(INIT),splat:prog(SPLAT),dyeinit:prog(DYEINIT),dyesplat:prog(DYESPLAT),adv:prog(ADVECT),disp:prog(DISPLAY)};
 
-function target(w,h,ifmt,type,filt,wrapS){
+function target(w,h,ifmt,type,filt,wrapS,wrapT){
   const tex=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,tex);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,filt); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,filt);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,wrapS); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,wrapS); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,wrapT);
   gl.texImage2D(gl.TEXTURE_2D,0,ifmt,w,h,0,gl.RGBA,type,null);
   const fb=gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
   if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE) fatal('Float framebuffer not supported.');
   return {tex,fb,w,h};
 }
-let S=[], D=[], SNAP=null, snapT=0, DN=1024;
+let S=[], D=[], SNAP=null, snapT=0;
 const drop=t=>{ gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); };
+const perX=()=>prm.bc===1||prm.bc===2||prm.bc===4, perY=()=>prm.bc===2;
+const openF=()=>prm.bc===3?[1,1,1,1]:prm.bc===4?[0,0,1,1]:[0,0,0,0];
+const spW=()=>Math.max(24,Math.round(0.08*Math.min(NX,NY)));
 function alloc(){
   [...S,...D].forEach(drop); if(SNAP) drop(SNAP);
-  const wrap=prm.periodic?gl.REPEAT:gl.CLAMP_TO_EDGE;
-  S=[0,1,2].map(()=>target(N,N,gl.RGBA32F,gl.FLOAT,linF?gl.LINEAR:gl.NEAREST,wrap));
-  SNAP=target(N,N,gl.RGBA32F,gl.FLOAT,gl.NEAREST,wrap);
-  DN=Math.min(2*N,2048);
-  D=[0,1].map(()=>target(DN,DN,gl.RGBA16F,gl.HALF_FLOAT,gl.LINEAR,wrap));
+  const ws=perX()?gl.REPEAT:gl.CLAMP_TO_EDGE, wt=perY()?gl.REPEAT:gl.CLAMP_TO_EDGE;
+  S=[0,1,2].map(()=>target(NX,NY,gl.RGBA32F,gl.FLOAT,linF?gl.LINEAR:gl.NEAREST,ws,wt));
+  SNAP=target(NX,NY,gl.RGBA32F,gl.FLOAT,gl.NEAREST,ws,wt);
+  const dx=Math.min(2*NX,2048), dy=Math.round(dx*NY/NX);
+  D=[0,1].map(()=>target(dx,dy,gl.RGBA16F,gl.HALF_FLOAT,gl.LINEAR,ws,wt));
 }
 function use(pr,t){ gl.useProgram(pr.p); if(t){gl.bindFramebuffer(gl.FRAMEBUFFER,t.fb); gl.viewport(0,0,t.w,t.h);} else {gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.viewport(0,0,canvas.width,canvas.height);} }
 function tex(pr,name,unit,t){ gl.activeTexture(gl.TEXTURE0+unit); gl.bindTexture(gl.TEXTURE_2D,t.tex); gl.uniform1i(pr.u(name),unit); }
-function common(pr){ gl.uniform2i(pr.u('uN'),N,N); gl.uniform1i(pr.u('uPeriodic'),prm.periodic?1:0);
-  gl.uniform1f(pr.u('uG'),1); gl.uniform1f(pr.u('uH'),1); gl.uniform1f(pr.u('uF0'),prm.f0); gl.uniform1f(pr.u('uBeta'),prm.beta); }
+const betaEff=()=>perY()?0:prm.beta;
+function common(pr){ gl.uniform2i(pr.u('uN'),NX,NY); gl.uniform1i(pr.u('uPeriodic'),perX()?1:0); gl.uniform1i(pr.u('uPeriodicY'),perY()?1:0);
+  gl.uniform1f(pr.u('uG'),1); gl.uniform1f(pr.u('uH'),1); gl.uniform1f(pr.u('uF0'),prm.f0); gl.uniform1f(pr.u('uBeta'),betaEff());
+  gl.uniform4i(pr.u('uOpen'),...openF()); gl.uniform1f(pr.u('uSpW'),spW()); }
 const tri=()=>gl.drawArrays(gl.TRIANGLES,0,3);
 const swapS=(a,b)=>{const t=S[a];S[a]=S[b];S[b]=t;}, swapD=()=>{const t=D[0];D[0]=D[1];D[1]=t;};
 
@@ -420,43 +472,60 @@ const DT=0.2;
 let t=0, paused=false, frames=0;
 const queue=[];
 function copyTo(src,dst){ gl.bindFramebuffer(gl.READ_FRAMEBUFFER,src.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,dst.fb);
-  gl.blitFramebuffer(0,0,N,N,0,0,N,N,gl.COLOR_BUFFER_BIT,gl.NEAREST); gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,null); }
+  gl.blitFramebuffer(0,0,NX,NY,0,0,NX,NY,gl.COLOR_BUFFER_BIT,gl.NEAREST); gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,null); }
 function snapshot(){ copyTo(S[0],SNAP); snapT=t; }
 function rewind(){ copyTo(SNAP,S[0]); t=snapT; queue.length=0; }
+function randomModes(r){
+  const out=[]; const per=perY();
+  while(out.length<64){
+    const mx=Math.round((Math.random()*2-1)*r.hi), my=Math.round((Math.random()*2-1)*r.hi);
+    const m=Math.hypot(mx,my*NX/NY); if(m<r.lo||m>r.hi) continue;
+    out.push([2*Math.PI*mx/NX, (per?2*Math.PI*my/NY:2*Math.PI*my/NX), Math.random()*2*Math.PI, 1]);
+  }
+  const s=r.rms*Math.sqrt(2/out.length); out.forEach(m=>m[3]=s*(0.5+Math.random()));
+  return out;
+}
 function initState(L){
   const pr=P.init; use(pr,S[0]); common(pr);
   const ed=(L&&L.ed)||[], a=new Float32Array(32);
-  ed.slice(0,8).forEach((e,k)=>a.set([e[0]*N,e[1]*N,e[2]*N,e[3]],4*k));
+  ed.slice(0,8).forEach((e,k)=>a.set([e[0]*NX,e[1]*NY,e[2]*NY,e[3]],4*k));
   gl.uniform4fv(pr.u('uEd'),a); gl.uniform1i(pr.u('uNE'),Math.min(ed.length,8)); gl.uniform1i(pr.u('uBal'),L&&L.bal?1:0);
   const fr=L&&L.front;
   gl.uniform1i(pr.u('uHasFront'),fr?1:0);
-  if(fr){ gl.uniform3f(pr.u('uFront'),fr[0],fr[1],fr[2]*N); gl.uniform2f(pr.u('uWig'),fr[3],fr[4]); }
+  if(fr){ gl.uniform3f(pr.u('uFront'),fr[0],fr[1],fr[2]*NY); gl.uniform1f(pr.u('uWig'),fr[3]);
+    gl.uniform1fv(pr.u('uPh'),Float32Array.from({length:16},()=>Math.random()*2*Math.PI)); }
+  const md=L&&L.rnd?randomModes(L.rnd):[];
+  const mb=new Float32Array(256); md.forEach((m,k)=>mb.set(m,4*k));
+  gl.uniform4fv(pr.u('uMd'),mb); gl.uniform1i(pr.u('uNM'),md.length);
   tri(); t=0; newDye(); snapshot();
 }
-function newDye(){ const pr=P.dyeinit; use(pr,D[0]); gl.uniform1f(pr.u('uSeed'),Math.random()); tri(); }
+function newDye(){ const pr=P.dyeinit; use(pr,D[0]); gl.uniform2i(pr.u('uN'),NX,NY); gl.uniform1f(pr.u('uSeed'),Math.random()); tri(); }
 function simPass(src,dst,a){
   const pr=P.sim; use(pr,dst); common(pr); tex(pr,'uS',0,src); tex(pr,'uS0',1,S[0]);
   gl.uniform1f(pr.u('uNu'),prm.nu); gl.uniform1f(pr.u('uDrag'),prm.drag); gl.uniform1f(pr.u('uTau'),prm.tau);
-  gl.uniform1i(pr.u('uWind'),prm.wind); gl.uniform1f(pr.u('uDt'),DT); gl.uniform1f(pr.u('uA'),a); gl.uniform1f(pr.u('uUmax'),0.8); tri();
+  gl.uniform1i(pr.u('uWind'),prm.wind); gl.uniform1f(pr.u('uDt'),DT); gl.uniform1f(pr.u('uA'),a); gl.uniform1f(pr.u('uUmax'),0.8);
+  gl.uniform1f(pr.u('uQ'),prm.heat); gl.uniform1f(pr.u('uCool'),prm.cool);
+  const g=LESSONS[lesson].gill||[0.5,0.5,36,18];
+  gl.uniform4f(pr.u('uHeat'),g[0]*NX,g[1]*NY,g[2],g[3]); tri();
 }
 function step(){ simPass(S[0],S[1],0); simPass(S[1],S[2],0.75); simPass(S[2],S[1],1/3); swapS(0,1); }
 function advect(dt){ const pr=P.adv; use(pr,D[1]); common(pr); tex(pr,'uS',0,S[0]); tex(pr,'uD',1,D[0]); gl.uniform1f(pr.u('uDt'),dt); tri(); swapD(); }
 function splat(x,y,r,de,du,dv,w){ const pr=P.splat; use(pr,S[1]); common(pr); tex(pr,'uS',0,S[0]);
   gl.uniform2f(pr.u('uP'),x,y); gl.uniform1f(pr.u('uR'),r); gl.uniform3f(pr.u('uAmt'),de,du,dv); gl.uniform1f(pr.u('uW'),w); tri(); swapS(0,1); }
-function dyeSplat(x,y,r,col){ const pr=P.dyesplat; use(pr,D[1]); tex(pr,'uD',0,D[0]); gl.uniform1i(pr.u('uPeriodic'),prm.periodic?1:0);
-  gl.uniform2f(pr.u('uP'),x/N,y/N); gl.uniform1f(pr.u('uR'),r/N); gl.uniform3f(pr.u('uCol'),...col); tri(); swapD(); }
-function render(){ const pr=P.disp; use(pr,null); tex(pr,'uS',0,S[0]); tex(pr,'uD',1,D[0]); gl.uniform2i(pr.u('uN'),N,N);
+function dyeSplat(x,y,r,col){ const pr=P.dyesplat; use(pr,D[1]); tex(pr,'uD',0,D[0]); gl.uniform1i(pr.u('uPeriodic'),perX()?1:0); gl.uniform1i(pr.u('uPeriodicY'),perY()?1:0);
+  gl.uniform2f(pr.u('uP'),x/NX,y/NY); gl.uniform2f(pr.u('uAsp'),NX/NY,1); gl.uniform1f(pr.u('uR'),r/NY); gl.uniform3f(pr.u('uCol'),...col); tri(); swapD(); }
+function render(){ const pr=P.disp; use(pr,null); tex(pr,'uS',0,S[0]); tex(pr,'uD',1,D[0]); gl.uniform2i(pr.u('uN'),NX,NY);
   gl.uniform1i(pr.u('uMode'),prm.disp); gl.uniform1f(pr.u('uScale'),prm.range); gl.uniform1i(pr.u('uCont'),prm.contours?1:0);
-  gl.uniform1f(pr.u('uCI'),0.02*prm.range); tri(); }
+  gl.uniform1f(pr.u('uCI'),0.02*prm.range); gl.uniform4i(pr.u('uOpen'),...openF()); gl.uniform1f(pr.u('uSpW'),spW()); tri(); }
 const px=new Float32Array(4);
 function healthy(){ gl.bindFramebuffer(gl.FRAMEBUFFER,S[0].fb);
-  for(const [x,y] of [[N>>1,N>>1],[N>>2,(3*N)>>2],[2,2]]){ gl.readPixels(x,y,1,1,gl.RGBA,gl.FLOAT,px);
+  for(const [x,y] of [[NX>>1,NY>>1],[NX>>2,(3*NY)>>2],[2,2]]){ gl.readPixels(x,y,1,1,gl.RGBA,gl.FLOAT,px);
     if(!(Number.isFinite(px[0])&&Number.isFinite(px[1])&&Number.isFinite(px[2]))||Math.abs(px[0])>5) return false; }
   return true; }
 
 /* ---------- cursor ---------- */
 let ptr=null;
-function cellPos(e){ const r=canvas.getBoundingClientRect(); return [(e.clientX-r.left)/r.width*N,(1-(e.clientY-r.top)/r.height)*N]; }
+function cellPos(e){ const r=canvas.getBoundingClientRect(); return [(e.clientX-r.left)/r.width*NX,(1-(e.clientY-r.top)/r.height)*NY]; }
 const hue=()=>{ const h=Math.random(); return [0,0.33,0.67].map(o=>0.5+0.5*Math.cos(6.28318*(h+o))); };
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('pointerdown',e=>{ canvas.setPointerCapture(e.pointerId); ptr={last:cellPos(e),moved:0,neg:e.button===2||e.shiftKey,col:hue()}; });
@@ -478,14 +547,17 @@ function sci(v,d=1){ if(v===0) return '0'; if(!Number.isFinite(v)) return '∞';
 const sc=()=>{ const dxm=prm.dxkm*1e3, c=prm.cdim; return {dxm,c,T:dxm/c,H:prm.hdim}; };
 const km=cells=>{ if(!Number.isFinite(cells)) return '∞'; const v=cells*prm.dxkm; return (v<10?v.toFixed(1):v.toFixed(0))+' km'; };
 function dur(s){ s=Math.abs(s); if(s<120) return s.toFixed(0)+' s'; if(s<7200) return (s/60).toFixed(0)+' min'; if(s<2*86400) return (s/3600).toFixed(1)+' h'; if(s<730*86400) return (s/86400).toFixed(1)+' days'; return (s/86400/365).toFixed(1)+' yr'; }
+const rateSq=(s,max)=>max*(s/1000)**2, rateInv=(v,max)=>1000*Math.sqrt(v/max);
 
 /* ---------- UI ---------- */
 const sl={
   f0:{m:s=>s,i:v=>v,f:v=>{const {T}=sc(); return `${sci(v/T)} s⁻¹ · L_d ${km(1/Math.abs(v))} · ${v>0?'N. Hem.':v<0?'S. Hem.':'no rotation'}`;}},
-  beta:{m:s=>4e-3*(s/1000)**2,i:v=>1000*Math.sqrt(v/4e-3),f:v=>{const {T,dxm}=sc(); return `${sci(v/(T*dxm))} m⁻¹s⁻¹`;}},
+  beta:{m:s=>rateSq(s,4e-3),i:v=>rateInv(v,4e-3),f:v=>{const {T,dxm}=sc(); return `${sci(v/(T*dxm))} m⁻¹s⁻¹`+(perY()&&v>0?' (off: doubly periodic)':'');}},
   tau:{m:s=>s*1e-4,i:v=>v/1e-4,f:v=>{const {c,dxm,H}=sc(); return `${(1025*H*v*c*c/dxm).toFixed(3)} N/m²`;}},
+  heat:{m:s=>s*1e-4,i:v=>v/1e-4,f:v=>{const {T,H}=sc(); return v===0?'off':`thins layer ${(v*H/T*86400).toFixed(1)} m/day`;}},
+  cool:{m:s=>rateSq(s,0.02),i:v=>rateInv(v,0.02),f:v=>{const {T}=sc(); return v===0?'off':`1 / (${dur(T/v)})`;}},
   nu:{m:s=>s,i:v=>v,f:v=>{const {c,dxm}=sc(); return `${sci(v*dxm*c)} m²/s`;}},
-  drag:{m:s=>1e-2*(s/1000)**2,i:v=>1000*Math.sqrt(v/1e-2),f:v=>{const {T}=sc(); return v===0?'off':`1 / (${dur(T/v)})`;}},
+  drag:{m:s=>rateSq(s,0.02),i:v=>rateInv(v,0.02),f:v=>{const {T}=sc(); return v===0?'off':`1 / (${dur(T/v)})`;}},
   steps:{m:s=>Math.round(s),i:v=>v,f:v=>{const {T}=sc(); return `${dur(v*DT*T)} per frame`;}},
   range:{m:s=>s,i:v=>v,f:v=>{const {c,T,H}=sc(); return prm.disp===1?`±${(0.1*v*H).toFixed(1)} m`:prm.disp===2?`±${sci(0.01*v/T)} s⁻¹`:prm.disp===3?`0 to ${(0.2*v*c).toFixed(2)} m/s`:'(η shading)';}},
   amp:{m:s=>s,i:v=>v,f:v=>`${(v*prm.hdim).toFixed(0)} m`},
@@ -494,23 +566,22 @@ const sl={
 };
 function outputs(){ for(const [k,s] of Object.entries(sl)) $('v_'+k).textContent=s.f(prm[k]); readouts(); }
 for(const [k,s] of Object.entries(sl)){ const el=$('s_'+k); el.addEventListener('input',()=>{ prm[k]=s.m(+el.value); outputs(); }); }
+const gridKey=()=>`${NX}x${NY}`;
 function syncUI(){ for(const [k,s] of Object.entries(sl)) $('s_'+k).value=s.i(prm[k]);
-  $('wind').value=prm.wind; $('bound').value=prm.periodic?1:0; $('grid').value=N; $('disp').value=prm.disp;
+  $('wind').value=prm.wind; $('bound').value=prm.bc; $('grid').value=gridKey(); $('disp').value=prm.disp;
   $('contours').checked=prm.contours; $('cdim').value=prm.cdim; $('dxkm').value=prm.dxkm; $('hdim').value=prm.hdim; outputs(); }
 function visibility(){
-  const all=$('all').checked, show=new Set([...ALWAYS,...LESSONS[lesson].knobs]);
+  const all=$('all').checked, show=new Set(LESSONS[lesson].knobs);
   document.querySelectorAll('[data-k]').forEach(el=>el.hidden=!(all||show.has(el.dataset.k)));
   document.querySelectorAll('h2[data-g]').forEach(h=>h.hidden=!(all||h.dataset.g.split(' ').some(k=>show.has(k))));
 }
 function loadLesson(i){
   lesson=(i+LESSONS.length)%LESSONS.length; const L=LESSONS[lesson];
-  const wasPeriodic=prm.periodic;
-  Object.assign(prm,L.p); [prm.cdim,prm.dxkm,prm.hdim]=L.sc;
+  Object.assign(prm,L.p); [prm.cdim,prm.dxkm,prm.hdim]=L.sc; [NX,NY]=L.grid;
   $('preset').value=lesson; $('lnum').textContent=`Experiment ${lesson+1} of ${LESSONS.length}`;
   $('ltitle').textContent=L.t; $('look').textContent=L.look; $('tryit').textContent=L.tryit;
-  syncUI(); visibility();
-  if(wasPeriodic!==prm.periodic||!S.length) alloc();
-  reset(); setPause(false);
+  $('lref').textContent=L.ref?'Reference: '+L.ref:''; $('lref').hidden=!L.ref;
+  syncUI(); visibility(); alloc(); reset(); setPause(false);
 }
 $('preset').innerHTML=LESSONS.map((L,i)=>`<option value="${i}">${i+1}. ${L.t}</option>`).join('');
 $('preset').addEventListener('change',e=>loadLesson(+e.target.value));
@@ -520,9 +591,9 @@ $('all').addEventListener('change',visibility);
 $('wind').addEventListener('change',e=>prm.wind=+e.target.value);
 $('disp').addEventListener('change',e=>{ prm.disp=+e.target.value; outputs(); });
 $('contours').addEventListener('change',e=>prm.contours=e.target.checked);
-$('bound').addEventListener('change',e=>{ prm.periodic=e.target.value==='1'; alloc(); reset(); });
-$('grid').addEventListener('change',e=>{ N=+e.target.value; alloc(); reset(); });
-for(const [id,k] of [['cdim','cdim'],['dxkm','dxkm'],['hdim','hdim']]) $(id).addEventListener('input',e=>{ const v=+e.target.value; if(v>0){prm[k]=v; outputs();} });
+$('bound').addEventListener('change',e=>{ prm.bc=+e.target.value; if(perY()&&prm.beta>0) flash('β is switched off in a doubly periodic domain, since f cannot wrap around in y.'); alloc(); reset(); outputs(); });
+$('grid').addEventListener('change',e=>{ [NX,NY]=e.target.value.split('x').map(Number); alloc(); reset(); outputs(); });
+for(const id of ['cdim','dxkm','hdim']) $(id).addEventListener('input',e=>{ const v=+e.target.value; if(v>0){prm[id]=v; outputs();} });
 const pauseBtn=$('b_pause');
 function setPause(v){ paused=v; pauseBtn.textContent=v?'Run':'Pause'; }
 pauseBtn.addEventListener('click',()=>setPause(!paused));
@@ -533,7 +604,7 @@ addEventListener('keydown',e=>{ const a=document.activeElement; if(a&&/INPUT|SEL
   if(e.code==='Space'){ e.preventDefault(); setPause(!paused); } else if(e.key==='r'||e.key==='R') reset(); });
 
 function readouts(){
-  const {T,dxm,c}=sc(), f0=Math.abs(prm.f0), b=prm.beta, Ld=f0>0?1/f0:Infinity;
+  const {T,dxm,c}=sc(), f0=Math.abs(prm.f0), b=betaEff(), Ld=f0>0?1/f0:Infinity;
   const rows=[
     ['Deformation radius L_d = c/|f₀|', km(Ld)],
     ['Inertial period 2π/|f₀|', f0>0?dur(2*Math.PI/f0*T):'∞'],
@@ -542,23 +613,29 @@ function readouts(){
     ['β compared with Earth at 30°', b>0?`${(b/(T*dxm)/2.0e-11).toFixed(1)}×`:'n/a'],
     ['Munk layer (ν/β)^⅓', b>0?km(Math.cbrt(prm.nu/b)):'n/a'],
     ['Stommel layer r/β', b>0&&prm.drag>0?km(prm.drag/b):'n/a'],
-    ['Domain', `${km(N)} square, ${N}² cells`],
+    ['Domain', `${km(NX)} × ${km(NY)}`],
+    ['Grid', `${NX} × ${NY}, ${f0>0?(Ld).toFixed(0)+' cells per L_d':''}`],
     ['Time step', dur(DT*T)],
+    ...(openF().some(Boolean)?[['Sponge layer width', km(spW())]]:[]),
   ];
   $('ro').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
 }
 function hud(fps){
   const {T}=sc();
   const ip=prm.f0!==0?`  ·  ${(t*Math.abs(prm.f0)/(2*Math.PI)).toFixed(1)} inertial periods`:'';
-  $('hud').innerHTML=`t = <b>${dur(t*T)}</b>${ip}<br>${N}×${N}  ·  ${fps} fps${paused?'  ·  paused':''}`;
+  $('hud').innerHTML=`t = <b>${dur(t*T)}</b>${ip}<br>${NX}×${NY}  ·  ${fps} fps${paused?'  ·  paused':''}`;
 }
 let msgT=0; function flash(m){ const e=$('msg'); e.textContent=m; e.style.display='block'; clearTimeout(msgT); msgT=setTimeout(()=>e.style.display='none',4000); }
 function reset(){ initState(LESSONS[lesson]); }
 
 /* ---------- loop ---------- */
-let lastSize=0;
-function resize(){ const r=view.getBoundingClientRect(); const s=Math.max(64,Math.floor(Math.min(r.width,r.height)-24));
-  if(s!==lastSize){ lastSize=s; canvas.style.width=canvas.style.height=s+'px'; const d=Math.min(devicePixelRatio||1,2); canvas.width=canvas.height=Math.round(s*d); } }
+let lastKey='';
+function resize(){ const r=view.getBoundingClientRect(), a=NX/NY;
+  const w=Math.max(64,r.width-24), h=Math.max(64,r.height-24);
+  const cw=Math.floor(Math.min(w,h*a)), ch=Math.floor(cw/a);
+  const key=cw+'x'+ch; if(key===lastKey) return; lastKey=key;
+  canvas.style.width=cw+'px'; canvas.style.height=ch+'px';
+  const d=Math.min(devicePixelRatio||1,2); canvas.width=Math.round(cw*d); canvas.height=Math.round(ch*d); }
 let lastRewind=-1e9, tPrev=performance.now(), fps=0, acc=0, cnt=0;
 function frame(now){
   resize(); applyQueue();

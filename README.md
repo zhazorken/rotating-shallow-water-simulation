@@ -8,21 +8,25 @@ Inspired by Pavel Dobryakov's [WebGL Fluid Simulation](https://github.com/PavelD
 
 1. Gravity waves, no rotation
 2. Turn on rotation: geostrophic adjustment
-3. A front becomes a jet
-4. The jet goes unstable
+3. A front adjusts into a jet
+4. Bickley jet: barotropic instability
 5. Coastal Kelvin wave
 6. β-plane: eddies drift west
-7. Equatorial waves
-8. Wind-driven gyre
-9. Double gyre: an eddying ocean
-10. Sandbox
+7. Shallow-water turbulence (f-plane, doubly periodic)
+8. Equatorial Kelvin and Rossby waves
+9. Gill response to equatorial heating
+10. Wind-driven gyre
+11. Double gyre: an eddying ocean
+12. Sandbox
+
+Boundaries: closed basin, channel (periodic in x), doubly periodic (f-plane only), open on all sides, or periodic in x with open north/south. Open boundaries are sponge layers that damp the flow toward rest. Grids can be square or rectangular (up to 2048×512).
 
 Each experiment has a "what to look for" and "try this" card and shows only the controls it needs ("Show all controls" reveals everything). Knobs are labeled in dimensional units using editable scales (c, Δx, H).
 
 ## Model
 
 ```
-∂h/∂t + ∇·(h u) = 0
+∂h/∂t + ∇·(h u) = −Q − γη
 ∂u/∂t + (f + ζ) ẑ × u = −∇(g′η + |u|²/2) + τ x̂/(ρ₀ h) − r u + ν ∇²u
 h = H + η,   f = f₀ + β (y − L/2)
 ```
